@@ -1112,6 +1112,7 @@ async function salvaRegistrazione() {
   const straordinario = document.getElementById('straordinario').checked;
   const msg = document.getElementById('msg-registra');
 
+  // Validazioni di base
   if (!commessa_id) { msg.innerHTML = '<div class="error">❌ Seleziona una commessa</div>'; return; }
   if (!data) { msg.innerHTML = '<div class="error">❌ Data non valida</div>'; return; }
   if (!ora_inizio) { msg.innerHTML = '<div class="error">❌ Inserisci l\'ora di inizio</div>'; return; }
@@ -1119,6 +1120,7 @@ async function salvaRegistrazione() {
   if (!descrizione) { msg.innerHTML = '<div class="error">❌ Inserisci una descrizione del lavoro svolto</div>'; return; }
   if (ora_inizio >= ora_fine) { msg.innerHTML = '<div class="error">L\'ora fine deve essere dopo l\'ora inizio</div>'; return; }
 
+  // Validazione orario nel futuro
   const adesso = new Date();
   const minutiAdesso = adesso.getHours() * 60 + adesso.getMinutes();
   const minutiInizio = parseInt(ora_inizio.split(':')[0]) * 60 + parseInt(ora_inizio.split(':')[1] || 0);
@@ -1127,6 +1129,7 @@ async function salvaRegistrazione() {
     return;
   }
 
+  // Validazione ore mattutine dopo le 13
   if (!straordinario) {
     const isPomeriggio = adesso.getHours() >= 13;
     const oraInizioNum = parseInt(ora_inizio.split(':')[0]);
@@ -1136,11 +1139,12 @@ async function salvaRegistrazione() {
     }
   }
 
+  // Controllo anti-sovrapposizione locale
   const esistente = dati.registrazioni.find(r =>
     r.utente_id === utenteCorrente.username &&
     r.data === data &&
-    r.tipo === 'lavoro' &&                    // ⬅️ FIX: controlla solo le ore di lavoro, ignora malattie/permessi
-    r.ora_inizio && r.ora_fine &&             // ⬅️ FIX: evita errori se i campi sono vuoti
+    r.tipo === 'lavoro' &&
+    r.ora_inizio && r.ora_fine &&
     ((ora_inizio >= r.ora_inizio && ora_inizio < r.ora_fine) ||
       (ora_fine > r.ora_inizio && ora_fine <= r.ora_fine) ||
       (ora_inizio <= r.ora_inizio && ora_fine >= r.ora_fine))
@@ -1150,6 +1154,7 @@ async function salvaRegistrazione() {
     return;
   }
 
+  // Calcolo ore lavorate e straordinario
   const [h1, m1] = ora_inizio.split(':').map(Number);
   const [h2, m2] = ora_fine.split(':').map(Number);
   let oreLavorate = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -1168,6 +1173,8 @@ async function salvaRegistrazione() {
       </div>`;
   }
 
+  const descrizioneFinale = descrizione + (isStraordinario ? ' (STRAORDINARIO)' : '');
+
   const nuovaReg = {
     id: Date.now() * 1000 + Math.floor(Math.random() * 1000),
     utente_id: utenteCorrente.username,
@@ -1175,7 +1182,7 @@ async function salvaRegistrazione() {
     data: data,
     ora_inizio: ora_inizio,
     ora_fine: ora_fine,
-    descrizione: descrizione + (isStraordinario ? ' (STRAORDINARIO)' : ''),
+    descrizione: descrizioneFinale,
     tipo: 'lavoro',
     straordinario: isStraordinario,
     ore: oreLavorate
@@ -1183,6 +1190,22 @@ async function salvaRegistrazione() {
 
   _stoSalvandoReg = true;
   try {
+    // ✅ CONTROLLO ANTI-DOPPIONE SUL DATABASE
+    const verificaSnap = await _dbFirestore().collection('registrazioni')
+      .where('utente_id', '==', utenteCorrente.username)
+      .where('data', '==', data)
+      .where('ora_inizio', '==', ora_inizio)
+      .where('ora_fine', '==', ora_fine)
+      .where('commessa_id', '==', commessa_id)
+      .where('descrizione', '==', descrizioneFinale)
+      .get();
+      
+    if (!verificaSnap.empty) {
+      console.log('⚠️ Doppione evitato: registrazione già presente nel database.');
+      _stoSalvandoReg = false;
+      return;
+    }
+
     await regAggiungi(nuovaReg);
     if (!dati.registrazioni.some(r => r.id === nuovaReg.id)) dati.registrazioni.push(nuovaReg);
     if (!msg.innerHTML.includes('arrotondate')) {
@@ -1192,7 +1215,7 @@ async function salvaRegistrazione() {
     document.getElementById('descrizione').value = '';
     document.getElementById('straordinario').checked = false;
     caricaUltimaRegistrazione();
-    caricaRegistrazioniOggi(); // ⭐ AGGIUNGI QUESTA RIGA QUI
+    caricaRegistrazioniOggi();
 
   } catch (err) {
     console.error('❌ Errore salvataggio:', err);
@@ -2427,8 +2450,10 @@ function caricaRegistrazioniModifica() {
 }
 
 async function salvaModifica(id) {
-  const registro = dati.registrazioni.find(r => r.id === id);
-  if (!registro) return;
+  // FIX: convertiamo l'ID in stringa per il confronto
+  const registro = dati.registrazioni.find(r => String(r.id) === String(id));
+  if (!registro) { alert('❌ Registrazione non trovata'); return; }
+  
   const nuovoTipo = document.getElementById('mod-tipo-' + id).value;
   const nuovaCommessa = document.getElementById('mod-commessa-' + id).value;
   const nuovaInizio = document.getElementById('mod-inizio-' + id).value;
@@ -2448,15 +2473,18 @@ async function salvaModifica(id) {
     const [h1, m1] = nuovaInizio.split(':').map(Number);
     const [h2, m2] = nuovaFine.split(':').map(Number);
     datiNuovi.ore = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
-  } else datiNuovi.ore = 0;
+  } else {
+    datiNuovi.ore = 0;
+  }
 
   try {
-    await regAggiorna(id, datiNuovi);
+    await regAggiorna(registro.id, datiNuovi);
     Object.assign(registro, datiNuovi);
     caricaRegistrazioniModifica();
     caricaCalendario();
     alert('✅ Registrazione modificata!');
   } catch (err) {
+    console.error('Errore modifica:', err);
     alert('❌ Errore: ' + err.message);
   }
 }
@@ -5745,3 +5773,70 @@ function nmChiudiRicerca() {
   }
 }
 
+// ============================================
+// NOTIFICHE MANUALI (ADMIN)
+// ============================================
+function toggleNotificaSingola() {
+  const scelta = document.getElementById('notifica-destinatario').value;
+  const gruppo = document.getElementById('gruppo-notifica-singola');
+  
+  if (scelta === 'singolo') {
+    gruppo.style.display = 'block';
+    // Popoliamo la tendina con i dipendenti
+    const select = document.getElementById('notifica-dipendente');
+    select.innerHTML = '<option value="">-- Seleziona --</option>';
+    dati.utenti.filter(u => u.ruolo === 'dipendente').forEach(u => {
+      select.innerHTML += `<option value="${u.username}">${u.nome} ${u.cognome}</option>`;
+    });
+  } else {
+    gruppo.style.display = 'none';
+  }
+}
+
+async function inviaNotificaManuale() {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') {
+    alert('❌ Solo gli amministratori possono inviare notifiche manuali');
+    return;
+  }
+
+  const destinatario = document.getElementById('notifica-destinatario').value;
+  const dipendenteScelto = document.getElementById('notifica-dipendente').value;
+  const messaggio = document.getElementById('notifica-messaggio').value.trim();
+  const msgDiv = document.getElementById('msg-notifica-manuale');
+
+  if (!messaggio) {
+    msgDiv.innerHTML = '<div class="error">❌ Scrivi un messaggio da inviare</div>';
+    return;
+  }
+  
+  if (destinatario === 'singolo' && !dipendenteScelto) {
+    msgDiv.innerHTML = '<div class="error">❌ Seleziona un dipendente dalla tendina</div>';
+    return;
+  }
+
+  msgDiv.innerHTML = '<div class="info-msg">⏳ Invio notifiche in corso...</div>';
+
+  try {
+    // Prepariamo il documento da inserire nella collezione trigger
+    // La Cloud Function leggerà questo e invierà le notifiche
+    const triggerData = {
+      tipo: 'manuale',
+      destinatario: destinatario, // 'tutti' o 'singolo'
+      utente_id: destinatario === 'singolo' ? dipendenteScelto : null,
+      messaggio: messaggio,
+      creato_il: new Date().toISOString(),
+      creato_da: utenteCorrente.username
+    };
+
+    await _dbFirestore().collection('notifiche_manuali_trigger').add(triggerData);
+
+    msgDiv.innerHTML = '<div class="success">✅ Ordine di notifica inviato al server! Le notifiche arriveranno tra pochi secondi.</div>';
+    
+    // Puliamo il campo del messaggio
+    document.getElementById('notifica-messaggio').value = 'Ricordati di registrare le ore! 📝';
+
+  } catch (err) {
+    console.error('❌ Errore invio notifica manuale:', err);
+    msgDiv.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+  }
+}
