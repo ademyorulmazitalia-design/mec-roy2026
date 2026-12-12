@@ -169,3 +169,7 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 
 ## Telefono piccolo e bello (2026-small1)
 - Tutte le schermate mobile compattate e rifinite: schede con bordi/ombre leggere, tab e selettore vista a pillola verde petrolio, titoli/etichette/input/pulsanti ridotti, form a due colonne, filtri Calendario in griglia 2x2 con etichette inline, totale mese su una riga. Poco scroll, niente overflow da 320px.
+
+## Numeri Mancanti compatto + vista dipendente (2026-nm1)
+- Lista commesse: card basse e dense a 2 colonne, codice su una riga, cestino come piccola icona discreta (niente fascia rossa), pulsante Crea Nuova Commessa compatto; dettaglio cartelle, popup numeri e modale crea commessa compatti e coerenti col resto.
+- Vista dipendente rifinita: Registra Ore e Richiedi con campi affiancati dove sensato, textarea e pulsanti compatti, poco scroll da telefono.
