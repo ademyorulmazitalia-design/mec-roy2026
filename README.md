@@ -6,6 +6,16 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Foto azienda login (2026-fix21)
+
+Nel login, sotto i pulsanti, slideshow con 8 foto aziendali scelte
+da Adem, solo immagini senza logo ne scritte sopra. Ordine
+mischiato casualmente a ogni apertura, cambio ogni 4 secondi con
+dissolvenza (costante `LOGIN_FOTO_SLIDE_MS` in `index.html` per
+modificare il tempo). Foto ottimizzate e caricate in modo asincrono
+in `login-foto.js`, senza bloccare il login. Cache-busting `?v=2026-fix21`, cache service
+worker `mecroy-cache-v30-fix21`.
+
 ## Intestazione tabella ore simmetrica (2026-fix20)
 
 Nel PDF "Esporta tabella ore", logo e scritta "MEC-ROY srls"

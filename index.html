@@ -64,6 +64,11 @@
     html.tema-scuro .numeri-mancanti-login-separator::before,html.tema-scuro .numeri-mancanti-login-separator::after{border-bottom-color:#2d413c}
     html.tema-scuro .ricordami-label{color:#aebfb9}
     html.tema-scuro.mostra-attiva-impronta #label-attiva-impronta{background:rgba(76,154,134,.16);border-color:#2e7a69;color:#aebfb9}
+.login-foto-slideshow{position:relative;width:100%;height:220px;margin:14px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
+    .login-foto-slideshow img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease}
+    .login-foto-slideshow img.attiva{opacity:1}
+    @media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:10px;border-radius:14px}}
+    @media (prefers-reduced-motion:reduce){.login-foto-slideshow img{transition:none}}
     @media (max-width:768px){
       body{padding:4px}
       .container{padding:10px;border-radius:18px;border:1px solid rgba(0,105,92,.10);box-shadow:0 10px 30px rgba(0,77,64,.10)}
@@ -93,10 +98,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix20" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix21" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix20" />
+    <link rel="stylesheet" href="style.css?v=2026-fix21" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -107,7 +112,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix20"></script>
+  <script defer src="lingue.js?v=2026-fix21"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -211,10 +216,41 @@
       <div id="installa-ios-istruzioni" class="installa-ios" style="display:none;" data-i18n="installa_ios">Per installare su iPhone: tocca Condividi, poi “Aggiungi alla schermata Home”.</div>
 
       <div id="errore" style="color:red;display:none;margin-top:10px;text-align:center;" data-i18n="login_errore">Credenziali errate</div>
+      <div class="login-foto-slideshow" id="login-foto-slideshow" aria-hidden="true">
+        <img id="login-foto-a" alt="" decoding="async" />
+        <img id="login-foto-b" alt="" decoding="async" loading="lazy" />
+      </div>
       <div id="errore-bio" style="color:#d32f2f;display:none;margin-top:10px;text-align:center;font-size:0.9em;"></div>
     </div>
   </div>
 
+  <script>
+    // Foto azienda login: solo immagini, ordine mischiato a ogni apertura.
+    // Per cambiare tempo slide modificare solo questa costante (millisecondi).
+    var LOGIN_FOTO_SLIDE_MS = 4000;
+    (function () {
+      var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
+      if (!a || !b) return;
+      var script = document.createElement('script');
+      script.src = 'login-foto.js?v=2026-fix21'; script.async = true;
+      script.onload = function () {
+        var foto = (window.MECROY_LOGIN_FOTO || []).slice();
+        for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
+        if (!foto.length) return;
+        var indice = 0, corrente = a, prossima = b;
+        corrente.src = foto[0]; corrente.classList.add('attiva');
+        if (foto.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        setInterval(function () {
+          var login = document.getElementById('login-page');
+          if (document.hidden || !login || login.style.display === 'none') return;
+          indice = (indice + 1) % foto.length;
+          prossima.onload = function(){ prossima.classList.add('attiva'); corrente.classList.remove('attiva'); var t = corrente; corrente = prossima; prossima = t; };
+          prossima.src = foto[indice];
+        }, LOGIN_FOTO_SLIDE_MS);
+      };
+      document.head.appendChild(script);
+    })();
+  </script>
   <!-- ===== MAIN ===== -->
   <div id="main-page" style="display:none;">
 
@@ -1444,7 +1480,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix20"></script>
+<script defer src="script.js?v=2026-fix21"></script>
 
 </body>
 </html>
