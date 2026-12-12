@@ -25,17 +25,6 @@
     html{scrollbar-gutter:stable}
     #stato-aggiornamento{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:9999;background:rgba(0,59,51,.92);color:#fff;font-size:.78em;font-weight:600;padding:6px 12px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap;min-width:168px;text-align:center;font-variant-numeric:tabular-nums}
     #stato-aggiornamento.errore{background:rgba(140,35,45,.94)}
-
-    /* Splash prolungata (fix35): Android/Chrome mostra la splash
-       nativa prima della pagina, con durata non controllabile dal web.
-       La splash interna identica (sfondo #00695C, solo logo in cerchio
-       bianco centrato 192px, niente scritte) la prolunga senza cambio
-       di tipo, dimensione o posizione: totale circa 2 secondi.
-       iPhone/browser: splash interna 2 secondi. */
-    #splash-logo{display:none}
-    html.splash-logo-attiva{scrollbar-gutter:auto;overflow:hidden} html.splash-logo-attiva #splash-logo{display:flex;position:fixed;inset:0;z-index:100000;align-items:center;justify-content:center;background:#00695C}
-    .splash-logo-cerchio{width:min(192px,49vw);aspect-ratio:1;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
-    .splash-logo-cerchio img{width:78%;height:auto;object-fit:contain;display:block}
     #caricamento-iniziale{display:none;text-align:center;padding:60px 20px;color:#00695C;font-weight:600}
     /* !important: deve vincere anche sullo style inline impostato da JS */
     html.sessione-probabile #login-page{display:none!important}
@@ -109,10 +98,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix35" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix36" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix35" />
+    <link rel="stylesheet" href="style.css?v=2026-fix36" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -123,32 +112,13 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix35"></script>
+  <script defer src="lingue.js?v=2026-fix36"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
-    // login prima dell'ingresso automatico. Fallback dopo 5s.
-    // Splash circa 2s solo apertura fredda. Su Android installata la
-    // nativa dura poco e non e' controllabile: interna identica per
-    // 1600ms la prolunga a circa 2s totali senza cambio visibile.
-    // iPhone/browser: 2000ms. sessionStorage evita refresh interno;
-    // reload/back-forward non la mostrano. Rimozione secca.
-    try {
-      var _nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || null;
-      var _tipoNav = _nav ? _nav.type : 'navigate';
-      var _androidInstallata = /Android/i.test(navigator.userAgent || '')
-        && (window.matchMedia('(display-mode: standalone)').matches
-          || window.matchMedia('(display-mode: fullscreen)').matches);
-      if (_tipoNav === 'navigate' && !sessionStorage.getItem('mecroy_splash_vista')) {
-        sessionStorage.setItem('mecroy_splash_vista', 'true');
-        document.documentElement.classList.add('splash-logo-attiva');
-        setTimeout(function () {
-          var sp = document.getElementById('splash-logo');
-          document.documentElement.classList.remove('splash-logo-attiva');
-          if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
-        }, _androidInstallata ? 1600 : 2000);
-      }
-    } catch (e) { /* sessionStorage non disponibile: niente splash */ }
+    // login prima dell'ingresso automatico.
+    // Nessuna splash interna (fix36): resta solo quella nativa
+    // Android/Chrome, mai un secondo logo.
     try {
       var _u = localStorage.getItem('utente_loggato');
       var _bio = _u && localStorage.getItem('bio_credentials_' + _u);
@@ -188,7 +158,6 @@
   </script>
 </head>
 <body class="caricamento-js">
-<div id="splash-logo" aria-hidden="true"><div class="splash-logo-cerchio"><img src="images/logo.png" alt="" fetchpriority="high" decoding="async" /></div></div>
 
 <div class="container" id="app-container">
 
@@ -265,7 +234,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix35'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix36'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1509,7 +1478,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix35"></script>
+<script defer src="script.js?v=2026-fix36"></script>
 
 </body>
 </html>

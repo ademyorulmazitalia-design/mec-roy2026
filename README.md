@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Niente splash interna (2026-fix36)
+
+Rimossa completamente la splash interna (DOM, CSS e JS) su tutti i
+dispositivi: Adem vedeva ancora due loghi in sequenza. Resta solo la
+splash nativa Android/Chrome in app installata, che il codice web non
+puo' eliminare; su iPhone e browser si apre direttamente login/app.
+Cache-busting `?v=2026-fix36`, cache service worker
+`mecroy-cache-v45-fix36`.
+
 ## Splash prolungata circa 2 secondi (2026-fix35)
 
 Adem ha chiesto piu' tempo: la splash spariva troppo velocemente. La
