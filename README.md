@@ -184,3 +184,8 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - "Ricordami": persistenza LOCAL riaffermata all'avvio e al ripristino; il ripristino sessione non fa più signOut su profilo non letto/errori transitori (rete debole all'avvio distruggeva la sessione ricordata), riprova fino a 3 volte e al ritorno della rete; ritorno da Numeri Mancanti al login ritenta il ripristino. Logout con Ricordami attivo chiede conferma (chiudere l'app senza Logout rientra senza password).
 - "Attiva notifiche": permesso chiesto subito nel click (niente prompt automatico senza gesto dopo il login), feedback chiaro a ogni esito (attive/bloccate/permesso negato/non supportate/iPhone da installare/errore con codice), pulsante con stato di attesa.
 - "Installa app": nascosto se app già installata/standalone (display-mode, navigator.standalone, getInstalledRelatedApps, flag locale; beforeinstallprompt azzera il flag se disinstallata); tocco senza prompt disponibile mostra istruzioni, mai silenzio.
+
+## Attiva notifiche mai appeso (2026-fix2)
+- Timeout su ogni passo dell'attivazione notifiche (permesso, caricamento messaging, registrazione service worker FCM, getToken, salvataggio token) con scadenza totale ~18s: mai più pulsante fermo su "Attivazione..." (in PWA Chrome può nascondere il prompt permesso e la promise non si risolveva).
+- Messaggio chiaro col passo bloccato e pulsante "Riprova notifiche" sempre cliccabile; cache messaging azzerata dopo un timeout così il riprova riparte da capo.
+- Pulsante visibile finché permesso concesso E token salvato (flag locale): se il token fallisce si può riprovare.

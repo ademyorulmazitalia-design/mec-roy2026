@@ -5689,6 +5689,25 @@ function mostraToastNotifica(testo) {
   } catch (e) {}
 }
 
+
+// Timeout per passo: nessuna promise deve lasciare il pulsante su
+// "Attivazione..." per sempre (permesso silenziato da Chrome in PWA,
+// registrazione SW lenta, getToken appeso, salvataggio offline).
+function conTimeoutNotifiche(promise, ms, passo) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const err = new Error('timeout-' + passo);
+      err.passoNotifiche = passo;
+      err.timeoutNotifiche = true;
+      reject(err);
+    }, ms);
+    Promise.resolve(promise).then(
+      v => { clearTimeout(timer); resolve(v); },
+      e => { clearTimeout(timer); if (e && !e.passoNotifiche) e.passoNotifiche = passo; reject(e); }
+    );
+  });
+}
+
 let _messagingPromise = null;
 let _swMessagingReg = null;
 function ottieniMessaging() {
@@ -5701,9 +5720,10 @@ function ottieniMessaging() {
       // occupa lo scope principale; se anche quello FCM usa lo stesso
       // scope si sostituiscono a vicenda e le push a app chiusa
       // arrivano a intermittenza (o mai).
-      _swMessagingReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {
-        scope: './firebase-cloud-messaging-push-scope'
-      });
+      _swMessagingReg = await conTimeoutNotifiche(
+        navigator.serviceWorker.register('./firebase-messaging-sw.js', {
+          scope: './firebase-cloud-messaging-push-scope'
+        }), 10000, 'service-worker');
     }
     const messaging = firebase.messaging();
     // App aperta in primo piano: FCM NON mostra nulla da solo,
@@ -5772,34 +5792,39 @@ async function chiediPermessoNotifiche(manuale) {
     const span = btn.querySelector('span');
     if (span) span.textContent = t('notifiche_attivazione');
   }
+  // Scadenza totale: entro ~18 secondi deve sempre arrivare una
+  // risposta chiara, mai "Attivazione..." infinito.
+  const scadenza = Date.now() + 18000;
+  const resto = (minimo) => Math.max(minimo, scadenza - Date.now());
+  let riuscito = false;
   try {
     // 1. Permesso: prima cosa, nel gesto del click. Compatibile con
     //    la vecchia forma a callback (Safari) che non ritorna Promise.
     if (Notification.permission === 'default') {
-      const permesso = await new Promise(resolve => {
+      const permesso = await conTimeoutNotifiche(new Promise(resolve => {
         let risolto = false;
         const done = p => { if (!risolto) { risolto = true; resolve(p); } };
         try {
           const r = Notification.requestPermission(done);
           if (r && typeof r.then === 'function') r.then(done).catch(() => done(Notification.permission));
         } catch (e) { done(Notification.permission); }
-      });
+      }), resto(12000), 'permesso');
       if (permesso === 'denied') { avvisa('notifiche_bloccate'); return; }
       if (permesso !== 'granted') { avvisa('notifiche_permesso_negato'); return; }
     }
 
     // 2. Messaging + service worker dedicato (lazy, dopo il permesso)
-    const messaging = await ottieniMessaging();
+    const messaging = await conTimeoutNotifiche(ottieniMessaging(), resto(8000), 'messaging');
     if (!messaging) {
       avvisa(dispositivoIOS() && !appInStandalone()
         ? 'notifiche_ios_installa' : 'notifiche_non_supportate');
       return;
     }
     const swReg = _swMessagingReg;
-    const token = await messaging.getToken({
+    const token = await conTimeoutNotifiche(messaging.getToken({
       vapidKey: VAPID_KEY,
       serviceWorkerRegistration: swReg
-    });
+    }), resto(8000), 'token');
     if (!token) { avvisa('notifiche_errore'); return; }
 
     // 3. Salva il token (anche se l'utente non è ancora in dati.utenti)
@@ -5811,25 +5836,42 @@ async function chiediPermessoNotifiche(manuale) {
         utente.token_fcm = token;
         utente.tokens_fcm = Array.from(new Set([...(utente.tokens_fcm || []), token]));
       }
-      await utenteAggiorna(utenteCorrente.username, {
+      await conTimeoutNotifiche(utenteAggiorna(utenteCorrente.username, {
         token_fcm: token,
         tokens_fcm: firebase.firestore.FieldValue.arrayUnion(token),
         token_aggiornato_il: new Date().toISOString()
-      });
+      }), resto(6000), 'salvataggio');
       console.log('🎉 Token FCM salvato con successo nel database!');
     }
+    riuscito = true;
+    try { localStorage.setItem('mecroy_notifiche_attive', 'true'); } catch (e) {}
     avvisa('notifiche_attive');
   } catch (err) {
     console.error('❌ Errore FCM:', err);
+    // Se un passo è rimasto appeso, azzera la cache: il prossimo
+    // tocco riparte da capo invece di riusare la promise bloccata.
+    if (err && err.timeoutNotifiche) _messagingPromise = null;
     if (manuale) {
+      const passo = err && err.passoNotifiche;
+      const chiave = (err && err.timeoutNotifiche && passo === 'permesso')
+        ? 'notifiche_timeout_permesso'
+        : (err && err.timeoutNotifiche)
+          ? 'notifiche_timeout_passo'
+          : 'notifiche_errore';
+      let testo = t(chiave);
+      if (chiave === 'notifiche_timeout_passo' && passo) testo += ' (' + passo + ')';
       const codice = err && err.code ? ' (' + err.code + ')' : '';
-      mostraToastNotifica(t('notifiche_errore'));
-      alert(t('notifiche_errore') + codice);
+      mostraToastNotifica(testo);
+      alert(testo + codice);
     }
   } finally {
     if (btn) {
       const span = btn.querySelector('span');
-      if (span) span.textContent = t('notifiche_attiva');
+      // Dopo un fallimento il pulsante resta visibile e cliccabile
+      // con scritto "Riprova notifiche".
+      if (span) span.textContent = t(manuale && !riuscito
+        && Notification.permission !== 'granted'
+        ? 'notifiche_riprova' : 'notifiche_attiva');
     }
     fine();
   }
@@ -5839,7 +5881,11 @@ function aggiornaPulsanteNotifiche() {
   if (!btn) return;
   // Visibile finché le notifiche non sono attive: anche se non
   // supportate, il tocco spiega perché (es. iPhone senza installazione).
-  const attive = ('Notification' in window) && Notification.permission === 'granted';
+  // Attive davvero solo con permesso concesso E token salvato:
+  // se il token fallisce, il pulsante resta per riprovare.
+  let tokenOk = false;
+  try { tokenOk = localStorage.getItem('mecroy_notifiche_attive') === 'true'; } catch (e) {}
+  const attive = ('Notification' in window) && Notification.permission === 'granted' && tokenOk;
   btn.style.setProperty('display', attive ? 'none' : '', 'important');
 }
 async function ascoltaRinnovoToken() {
