@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Logo grande in Esporta tabella ore (2026-fix17)
+
+Nel PDF "Esporta tabella ore" il logo MEC-ROY in alto a sinistra
+è ingrandito parecchio con una misura dedicata all'export
+(250 px nel contenitore di stampa, circa 44 mm in A4 orizzontale),
+senza ereditare l'altezza piccola dell'header telefono e senza
+spingere la tabella fuori pagina. Cache-busting `?v=2026-fix17`,
+cache service worker `mecroy-cache-v26-fix17`.
+
 ## Vero backup ZIP (2026-fix16)
 
 "Scarica Backup" (solo admin) genera uno ZIP vero con quattro

@@ -3540,7 +3540,7 @@ async function esportaPDF() {
   const sezioneMalattieHTML = costruisciSezioneMalattie(mese, anno);
   if (!content || content.trim() === '') { mostraAvviso('⚠️ Prima genera il report nel calendario'); return; }
 
-  const logoHTML = document.querySelector('.logo-small')?.outerHTML || '<h2>MEC-ROY srls</h2>';
+  const logoHTML = '<img src="images/logo.png" alt="MEC-ROY" class="logo-tabella-ore" width="250" height="184">';
   const meseAnnoLabel = `${t('mese_' + mese).toUpperCase()} ${anno}`;
 
   const btnEsporta = document.querySelector('#panel-calendario button.btn-primary');
@@ -3551,8 +3551,9 @@ async function esportaPDF() {
   container.style.cssText = 'position:fixed;left:-99999px;top:0;width:1600px;background:white;padding:20px;font-family:Arial,sans-serif;';
   container.innerHTML = `
     <style>
-      .intestazione-report { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; padding-bottom:12px; margin-bottom:15px; border-bottom:3px solid #00695C; }
-      .intestazione-sinistra { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+      .intestazione-report { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:12px; margin-bottom:15px; border-bottom:3px solid #00695C; }
+      .intestazione-sinistra { display:flex; align-items:center; gap:10px; flex:0 0 270px; width:270px; min-height:150px; }
+      .intestazione-sinistra .logo-tabella-ore { width:250px !important; height:auto !important; max-width:250px !important; max-height:184px !important; object-fit:contain; display:block; }
       .intestazione-sinistra h2 { color:#00695C; margin:0; font-size:18px; }
       .intestazione-centro { flex:1; text-align:center; align-self:center; }
       .intestazione-centro .mese-grande { font-size:20px; font-weight:700; color:#00695C; letter-spacing:1px; }
@@ -5188,7 +5189,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix16',
+      creato_il: adesso.toISOString(), app: '2026-fix17',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5201,7 +5202,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix16',
+      creato_il: adesso.toISOString(), app: '2026-fix17',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5220,7 +5221,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix16',
+      creato_il: adesso.toISOString(), app: '2026-fix17',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5232,7 +5233,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix16\n` +
+    `Versione app: 2026-fix17\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -6967,7 +6968,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix15';
+const APP_VERSION = '2026-fix17';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
