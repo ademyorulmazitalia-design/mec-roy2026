@@ -93,10 +93,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix10" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix11" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix10" />
+    <link rel="stylesheet" href="style.css?v=2026-fix11" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -107,7 +107,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix10"></script>
+  <script defer src="lingue.js?v=2026-fix11"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -751,7 +751,12 @@
           <div class="form-row">
             <div class="form-group">
               <label><i class="fas fa-tag"></i> <span data-i18n="com_nome">Nome Commessa *</span></label>
-              <input type="text" id="commessa-nome" data-i18n-placeholder="com_nome_ph" placeholder="es. Progetto Alpha" />
+              <div class="commessa-codice-row">
+                <input type="text" id="commessa-primo" class="commessa-parte" data-i18n-placeholder="com_primo_ph" placeholder="CC2373" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="aggiornaAnteprimaCommessa(this)" />
+                <span class="commessa-separatore">-A-</span>
+                <input type="text" id="commessa-secondo" class="commessa-parte" data-i18n-placeholder="com_secondo_ph" placeholder="H2ZZ02" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="aggiornaAnteprimaCommessa(this)" />
+              </div>
+              <div id="commessa-anteprima" class="commessa-anteprima"></div>
             </div>
             <div class="form-group">
               <label><i class="fas fa-building"></i> <span data-i18n="com_azienda">Azienda *</span></label>
@@ -1355,7 +1360,31 @@
   </div>
 </div>
 
-<!-- ===== MODALE CONFERMA IN-APP (2026-fix10) ===== -->
+<!-- ===== MODALE MODIFICA COMMESSA ORE (2026-fix11) ===== -->
+<div id="modal-modifica-commessa" class="modal" role="dialog" aria-modal="true">
+  <div class="modal-content modal-conferma-content">
+    <div class="modal-header">
+      <h2><i class="fas fa-edit"></i> <span data-i18n="com_modifica_titolo">Modifica nome commessa</span></h2>
+      <span class="modal-close" onclick="chiudiModificaCommessa()">&times;</span>
+    </div>
+    <div class="modal-body">
+      <div class="commessa-codice-row">
+        <input type="text" id="modcomm-primo" class="commessa-parte" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="aggiornaAnteprimaModificaCommessa(this)" />
+        <span class="commessa-separatore">-A-</span>
+        <input type="text" id="modcomm-secondo" class="commessa-parte" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="aggiornaAnteprimaModificaCommessa(this)" />
+      </div>
+      <div id="modcomm-anteprima" class="commessa-anteprima"></div>
+      <div id="modcomm-nota" class="commessa-nota" style="display:none;"></div>
+      <div id="modcomm-msg" style="margin-top:10px;"></div>
+      <div class="conferma-azioni">
+        <button type="button" class="btn-conferma-annulla" onclick="chiudiModificaCommessa()" data-i18n="conferma_annulla">Annulla</button>
+        <button type="button" class="btn-conferma-ok btn-conferma-salva" onclick="salvaModificaCommessa()" data-i18n="conferma_salva">Salva</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODALE CONFERMA IN-APP (2026-fix11) ===== -->
 <div id="modal-conferma" class="modal" role="dialog" aria-modal="true" aria-labelledby="conferma-testo">
   <div class="modal-content modal-conferma-content">
     <div class="modal-body">
@@ -1424,7 +1453,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix10"></script>
+<script defer src="script.js?v=2026-fix11"></script>
 
 </body>
 </html>

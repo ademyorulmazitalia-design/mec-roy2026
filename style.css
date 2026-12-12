@@ -6057,3 +6057,12 @@ body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
 .dark-mode #modifica-lista table td{background:#16211e;color:#e8f3ef}
 .dark-mode #modifica-lista table tr:last-child td{background:#1d352c!important;color:#b9e4c9!important}
 .toast-notifica{max-height:32vh;overflow:auto;white-space:pre-line}
+
+/* Commesse ore due caselle -A- fisso (2026-fix11) */
+.commessa-codice-row{display:flex;align-items:center;gap:6px;min-width:0}
+.commessa-parte{flex:1 1 0;min-width:0;text-transform:uppercase;text-align:center;font-weight:700;letter-spacing:.02em}
+.commessa-separatore{flex:0 0 auto;font-weight:800;color:#00695C}
+.commessa-anteprima{margin-top:6px;font-size:.82em;font-weight:700;color:#00695C;word-break:break-all}
+.commessa-nota{margin-top:8px;font-size:.82em;color:#666}
+.dark-mode .commessa-separatore,.dark-mode .commessa-anteprima{color:#4db6ac}
+.dark-mode .commessa-nota{color:#b0bec5}

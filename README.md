@@ -6,6 +6,22 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+
+## Commesse ore: formato PRIMO-A-SECONDO (2026-fix11)
+
+Creazione e modifica nome commessa ore usano due caselle con `-A-`
+fisso in mezzo, come Numeri Mancanti: si scrive in minuscolo e
+l'app converte subito in maiuscolo, con anteprima del codice
+completo. Viene salvato sempre `PRIMO-A-SECONDO` maiuscolo e i
+doppioni sono bloccati anche con maiuscole/minuscole diverse.
+Rinominare una commessa aggiorna solo il nome: le registrazioni
+restano collegate tramite `commessa_id`, senza perdere ore.
+Commesse vecchie fuori formato (es. `Union14 srls`) non vengono
+migrate automaticamente: in modifica si possono salvare solo in
+maiuscolo lasciando vuota la seconda casella, oppure convertirle
+compilandola. I doppioni storici con case diverso restano finché
+non viene decisa un'unione manuale.
+
 ## Sicurezza: passaggio a Firebase Authentication
 
 Prima le regole Firestore erano completamente pubbliche

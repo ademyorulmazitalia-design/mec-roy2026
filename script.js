@@ -1853,7 +1853,7 @@ function caricaSelectRecuperoCommesse() {
   }
   select.innerHTML = '<option value="">-- Seleziona --</option>';
   dati.commesse.forEach(c => {
-    select.innerHTML += `<option value="${c.id}">${c.nome}</option>`;
+    select.innerHTML += `<option value="${c.id}">${nmEscapaHtml(nomeCommessaDisplay(c))}</option>`;
   });
 }
 
@@ -2020,7 +2020,7 @@ function caricaSelectCommesse() {
     return;
   }
   dati.commesse.forEach(c => {
-    select.innerHTML += `<option value="${c.id}">${c.nome}</option>`;
+    select.innerHTML += `<option value="${c.id}">${nmEscapaHtml(nomeCommessaDisplay(c))}</option>`;
   });
   if (valCorrente) select.value = valCorrente;
 }
@@ -2028,21 +2028,99 @@ function caricaSelectCommesse() {
 // ============================================
 // COMMESSE CRUD
 // ============================================
+
+// Commesse ore (2026-fix11): due caselle [PRIMO] -A- [SECONDO],
+// sempre maiuscolo come Numeri Mancanti. Le registrazioni puntano a
+// commessa_id, quindi rinominare non perde né sposta le ore.
+function normalizzaParteCommessa(valore) {
+  return String(valore == null ? '' : valore).trim().toUpperCase().replace(/\s+/g, '');
+}
+function codiceCommessaDaParti(primo, secondo) {
+  return normalizzaParteCommessa(primo) + '-A-' + normalizzaParteCommessa(secondo);
+}
+function chiaveNomeCommessa(nome) {
+  return String(nome == null ? '' : nome).trim().toUpperCase().replace(/\s+/g, ' ');
+}
+function nomeCommessaDisplay(commessa) {
+  const nome = typeof commessa === 'string' ? commessa : (commessa && commessa.nome);
+  return chiaveNomeCommessa(nome);
+}
+function dividiNomeCommessa(nome) {
+  const pulito = chiaveNomeCommessa(nome);
+  const m = pulito.match(/^(.+)-A-(.+)$/);
+  if (m) return { primo: m[1].trim(), secondo: m[2].trim(), formatoStandard: true };
+  return { primo: pulito, secondo: '', formatoStandard: false };
+}
+function validaPartiCommessa(primo, secondo) {
+  const p1 = normalizzaParteCommessa(primo), p2 = normalizzaParteCommessa(secondo);
+  if (!p1 || !p2) return { ok: false, errore: t('com_errore_parti') };
+  if (!/^[A-Z0-9]+$/.test(p1) || !/^[A-Z0-9]+$/.test(p2)) return { ok: false, errore: t('com_errore_caratteri') };
+  return { ok: true, primo: p1, secondo: p2, codice: codiceCommessaDaParti(p1, p2) };
+}
+function _maiuscoloInputCommessa(input, idAltro) {
+  if (!input) return;
+  let v = String(input.value || '');
+  // Incolla codice completo nella prima casella: dividi su -A-
+  const m = v.trim().match(/^(.+?)-a-(.+)$/i);
+  if (m && idAltro) {
+    const altro = document.getElementById(idAltro);
+    if (altro && !altro.value.trim()) altro.value = normalizzaParteCommessa(m[2]);
+    v = m[1];
+  }
+  const pos = input.selectionStart;
+  input.value = v.toUpperCase().replace(/\s+/g, '');
+  try { if (pos != null) input.setSelectionRange(pos, pos); } catch (e) {}
+}
+function aggiornaAnteprimaCommessa(input) {
+  _maiuscoloInputCommessa(input, input && input.id === 'commessa-primo' ? 'commessa-secondo' : null);
+  const primo = document.getElementById('commessa-primo');
+  const secondo = document.getElementById('commessa-secondo');
+  const anteprima = document.getElementById('commessa-anteprima');
+  if (!primo || !secondo || !anteprima) return;
+  const codice = codiceCommessaDaParti(primo.value || '____', secondo.value || '____');
+  anteprima.textContent = t('com_anteprima').replace('{codice}', codice);
+}
+let _modificaCommessaId = null;
+let _modificaCommessaLegacy = false;
+function aggiornaAnteprimaModificaCommessa(input) {
+  _maiuscoloInputCommessa(input, input && input.id === 'modcomm-primo' ? 'modcomm-secondo' : null);
+  const primo = document.getElementById('modcomm-primo');
+  const secondo = document.getElementById('modcomm-secondo');
+  const anteprima = document.getElementById('modcomm-anteprima');
+  if (!primo || !secondo || !anteprima) return;
+  const codice = secondo.value.trim()
+    ? codiceCommessaDaParti(primo.value || '____', secondo.value)
+    : chiaveNomeCommessa(primo.value || '____');
+  anteprima.textContent = t('com_anteprima').replace('{codice}', codice);
+}
+function _doppioneCommessa(nome, escludiId) {
+  return (dati.commesse || []).find(c =>
+    String(c.id) !== String(escludiId == null ? '' : escludiId) &&
+    chiaveNomeCommessa(c.nome) === chiaveNomeCommessa(nome)) || null;
+}
+
 function aggiungiCommessa() {
-  const nome = document.getElementById('commessa-nome').value.trim();
+  const primoEl = document.getElementById('commessa-primo');
+  const secondoEl = document.getElementById('commessa-secondo');
   const azienda_id = parseInt(document.getElementById('commessa-azienda').value);
   const msg = document.getElementById('msg-commessa');
-  if (!nome) { msg.innerHTML = '<div class="error">Inserisci il nome della commessa</div>'; return; }
+  const valida = validaPartiCommessa(primoEl && primoEl.value, secondoEl && secondoEl.value);
+  if (!valida.ok) { msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(valida.errore) + '</div>'; return; }
   if (!azienda_id || azienda_id === 0) { msg.innerHTML = '<div class="error">Seleziona un\'azienda</div>'; return; }
+  const nome = valida.codice;
+  const esistente = _doppioneCommessa(nome);
+  if (esistente) { msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(t('com_errore_doppione').replace('{nome}', nomeCommessaDisplay(esistente))) + '</div>'; return; }
   const maxId = dati.commesse.reduce((max, c) => c.id > max ? c.id : max, 0);
   dati.commesse.push({
     id: maxId + 1, nome, azienda_id, attivo: true,
     data_creazione: new Date().toISOString()
   });
   salvaDati();
-  document.getElementById('commessa-nome').value = '';
+  if (primoEl) primoEl.value = '';
+  if (secondoEl) secondoEl.value = '';
+  aggiornaAnteprimaCommessa();
   document.getElementById('commessa-azienda').value = '0';
-  msg.innerHTML = '<div class="success">✅ Commessa aggiunta!</div>';
+  msg.innerHTML = '<div class="success">✅ Commessa aggiunta: ' + nmEscapaHtml(nome) + '</div>';
   caricaSelectCommesse();
   caricaListaCommesse();
   caricaSelectRecuperoCommesse();
@@ -2061,7 +2139,7 @@ function caricaListaCommesse() {
   dati.commesse.forEach(c => {
     const azienda = dati.aziende.find(a => a.id === c.azienda_id);
     html += '<tr>';
-    html += '<td><strong>' + c.nome + '</strong></td>';
+    html += '<td><strong>' + nmEscapaHtml(nomeCommessaDisplay(c)) + '</strong></td>';
     html += '<td>' + (azienda ? azienda.nome : '-') + '</td>';
     html += '<td>';
     html += '<button class="btn-warning" onclick="apriModificaCommessa(' + c.id + ')" style="margin-right:5px;" title="Modifica"><i class="fas fa-edit"></i></button>';
@@ -2072,22 +2150,51 @@ function caricaListaCommesse() {
   div.innerHTML = html;
 }
 
-async function apriModificaCommessa(id) {
+function apriModificaCommessa(id) {
   const commessa = dati.commesse.find(c => String(c.id) === String(id));
   if (!commessa) { mostraAvviso('❌ Commessa non trovata'); return; }
-  const nuovoNome = await inputInApp('Inserisci il nuovo nome della commessa:', commessa.nome, t('conferma_salva'));
-  if (nuovoNome === null) return;
-  const nome = nuovoNome.trim();
-  if (!nome) { mostraAvviso('❌ Inserisci il nome della commessa'); return; }
-  if ((dati.commesse || []).some(c => String(c.id) !== String(id) && String(c.nome || '').trim().toLowerCase() === nome.toLowerCase())) {
-    mostraAvviso('❌ Esiste già una commessa con questo nome'); return;
+  _modificaCommessaId = commessa.id;
+  const parti = dividiNomeCommessa(commessa.nome);
+  _modificaCommessaLegacy = !parti.formatoStandard;
+  document.getElementById('modcomm-primo').value = parti.primo;
+  document.getElementById('modcomm-secondo').value = parti.secondo;
+  document.getElementById('modcomm-msg').innerHTML = '';
+  const nota = document.getElementById('modcomm-nota');
+  if (nota) { nota.textContent = _modificaCommessaLegacy ? t('com_formato_diverso') : ''; nota.style.display = _modificaCommessaLegacy ? 'block' : 'none'; }
+  aggiornaAnteprimaModificaCommessa();
+  document.getElementById('modal-modifica-commessa')?.classList.add('active');
+  setTimeout(() => document.getElementById('modcomm-primo')?.focus(), 50);
+}
+function chiudiModificaCommessa() {
+  document.getElementById('modal-modifica-commessa')?.classList.remove('active');
+  _modificaCommessaId = null;
+}
+function salvaModificaCommessa() {
+  const commessa = dati.commesse.find(c => String(c.id) === String(_modificaCommessaId));
+  const msg = document.getElementById('modcomm-msg');
+  if (!commessa) { if (msg) msg.innerHTML = '<div class="error">❌ Commessa non trovata</div>'; return; }
+  const primo = document.getElementById('modcomm-primo').value;
+  const secondo = document.getElementById('modcomm-secondo').value;
+  let nome;
+  if (_modificaCommessaLegacy && !secondo.trim()) {
+    // Formato diverso (es. Union14 srls): non forzare -A-, salva solo
+    // maiuscolo e mantieni il nome. Ore collegate via commessa_id.
+    nome = chiaveNomeCommessa(primo);
+    if (!nome) { msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(t('com_errore_parti')) + '</div>'; return; }
+  } else {
+    const valida = validaPartiCommessa(primo, secondo);
+    if (!valida.ok) { msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(valida.errore) + '</div>'; return; }
+    nome = valida.codice;
   }
+  const doppione = _doppioneCommessa(nome, commessa.id);
+  if (doppione) { msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(t('com_errore_doppione').replace('{nome}', nomeCommessaDisplay(doppione))) + '</div>'; return; }
   commessa.nome = nome;
   salvaDati();
+  chiudiModificaCommessa();
   caricaListaCommesse();
   caricaSelectCommesse();
   caricaSelectRecuperoCommesse();
-  mostraAvviso('✅ Commessa modificata con successo!');
+  mostraAvviso('✅ ' + t('com_modificata').replace('{nome}', nome));
 }
 
 async function eliminaCommessa(id) {
@@ -3518,7 +3625,7 @@ function caricaRegistrazioniModifica() {
   const totaleGiornata = registrazioni.filter(r => tipoRegistrazione(r) === 'lavoro').reduce((s, r) => s + oreRegistrazione(r), 0);
   const isOltre8 = totaleGiornata > 8;
 
-  const opzioniCommesse = (dati.commesse || []).map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  const opzioniCommesse = (dati.commesse || []).map(c => `<option value="${c.id}">${nmEscapaHtml(nomeCommessaDisplay(c))}</option>`).join('');
 
   let html = '<div class="table-wrapper"><table><thead><tr>';
   html += `<th>${t('com_nome').replace(' *', '')}</th><th>${t('reg_ora_inizio').replace(' *', '')}</th><th>${t('reg_ora_fine').replace(' *', '')}</th><th>${t('cal_ore_lavorate')}</th><th>${t('rich_tipo').replace(' *', '')}</th><th>${t('reg_desc').replace(' *', '')}</th><th>Azioni</th>`;
@@ -4065,7 +4172,7 @@ function mostraAggiungiCommessa() {
   document.getElementById('commesse-menu').style.display = 'none';
   document.getElementById('commesse-aggiungi').style.display = 'block';
   document.getElementById('commesse-analizza').style.display = 'none';
-  caricaListaCommesse();
+  caricaListaCommesse(); aggiornaAnteprimaCommessa();
 }
 function mostraAnalizzaCommessa() {
   document.getElementById('commesse-menu').style.display = 'none';
@@ -4073,7 +4180,7 @@ function mostraAnalizzaCommessa() {
   document.getElementById('commesse-analizza').style.display = 'block';
   const select = document.getElementById('analizza-commessa-select');
   select.innerHTML = '<option value="">-- Seleziona --</option>';
-  dati.commesse.forEach(c => { select.innerHTML += '<option value="' + c.id + '">' + c.nome + '</option>'; });
+  dati.commesse.forEach(c => { select.innerHTML += '<option value="' + c.id + '">' + nmEscapaHtml(nomeCommessaDisplay(c)) + '</option>'; });
 }
 function tornaMenuCommesse() {
   document.getElementById('commesse-menu').style.display = 'block';
@@ -4090,7 +4197,7 @@ function apriDettaglioCommessa(id) {
   if (!commessa) { mostraAvviso('❌ Commessa non trovata'); return; }
   commessaCorrenteDettaglio = id;
   filtriCommessa = { dataInizio: '', dataFine: '', ricerca: '', dipendenti: [] };
-  document.getElementById('dettaglio-commessa-nome').textContent = commessa.nome;
+  document.getElementById('dettaglio-commessa-nome').textContent = nomeCommessaDisplay(commessa);
   const dataCreazione = commessa.data_creazione ? new Date(commessa.data_creazione).toLocaleDateString('it-IT') : 'N/D';
   document.getElementById('dettaglio-commessa-data').textContent = 'Creata il ' + dataCreazione;
   document.getElementById('filtro-data-inizio').value = '';
@@ -4771,6 +4878,9 @@ async function nmSalvaNuovaCommessa() {
   try {
     const doc = await nmGetCollection().doc(codiceCompleto).get();
     if (doc.exists) { msg.innerHTML = '<div class="error">❌ Esiste già una commessa con questo codice</div>'; return; }
+    const snap = await nmGetCollection().get();
+    const doppione = snap.docs.find(d => String(d.id || '').trim().toLowerCase() === codiceCompleto.toLowerCase());
+    if (doppione) { msg.innerHTML = '<div class="error">❌ Esiste già una commessa con questo codice: ' + nmEscapaHtml(doppione.id) + '</div>'; return; }
     await nmGetCollection().doc(codiceCompleto).set({
       id: codiceCompleto, codice: codiceCompleto,
       data_creazione: new Date().toISOString(), data_modifica: new Date().toISOString(),
@@ -6041,7 +6151,7 @@ function apriModaleAggiungiRegistrazione() {
   });
   const selComm = document.getElementById('addreg-commessa');
   selComm.innerHTML = '<option value="">-- Seleziona commessa * --</option>';
-  (dati.commesse || []).forEach(c => { selComm.innerHTML += `<option value="${c.id}">${c.nome}</option>`; });
+  (dati.commesse || []).forEach(c => { selComm.innerHTML += `<option value="${c.id}">${nmEscapaHtml(nomeCommessaDisplay(c))}</option>`; });
   document.getElementById('addreg-data').value = new Date().toISOString().split('T')[0];
   document.getElementById('addreg-ora-inizio').value = '';
   document.getElementById('addreg-ora-fine').value = '';
