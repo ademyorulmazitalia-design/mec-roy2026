@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Login logo doppio e pulsanti compatti (2026-fix24)
+
+Nel login, logo ingrandito il doppio su telefono (156x114 px),
+box "Attiva accesso con impronta" rimpicciolito e pulsante
+"Entra" piu stretto e centrato, senza barra verde lunga.
+Numeri Mancanti con cornice verde e foto abbassata restano
+invariati. Cache-busting `?v=2026-fix24`, cache service worker
+`mecroy-cache-v33-fix24`.
+
 ## Login foto abbassata senza OPPURE (2026-fix23)
 
 Nel login, le immagini slideshow sono abbassate ancora rispetto

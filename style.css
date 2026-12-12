@@ -6114,3 +6114,14 @@ body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
 /* Numeri Mancanti login fix22: cornice verde e scritta ben visibile */
 #login-page .login-box button.btn-numeri-mancanti{background:linear-gradient(180deg,#ffffff 0%,#e8f7ef 100%)!important;border:3px solid #009b4d!important;color:#005f4b!important;font-weight:900!important;letter-spacing:.04em;box-shadow:0 3px 10px rgba(0,155,77,.18)}
 .dark-mode #login-page .login-box button.btn-numeri-mancanti{background:#17332b!important;border:3px solid #35c759!important;color:#c8f7d4!important;box-shadow:0 3px 10px rgba(53,199,89,.20)}
+
+
+/* Login fix24: logo doppio, impronta piccola, Entra stretto centrato */
+#login-page .logo-img{width:320px!important;height:236px!important;max-width:100%!important;max-height:236px!important;object-fit:contain}
+#login-page #label-attiva-impronta{min-height:36px!important;padding:5px 10px!important;margin-top:4px!important;font-size:.82em!important;border-radius:8px}
+#login-page #label-attiva-impronta input[type="checkbox"]{width:16px!important;height:16px!important;flex:0 0 auto}
+#login-page .login-box button.btn-entra-login{display:block!important;width:58%!important;max-width:220px!important;margin-left:auto!important;margin-right:auto!important}
+@media (max-width:768px){
+  #login-page .logo-img{width:min(156px,72vw)!important;height:114px!important;max-width:156px!important;max-height:114px!important}
+  #login-page .login-box button.btn-entra-login{width:58%!important;max-width:220px!important}
+}
