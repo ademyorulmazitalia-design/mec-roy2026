@@ -6,6 +6,13 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Pulsante migrazione rimosso (2026-fix12)
+
+Rimosso dall'interfaccia il pulsante una tantum di migrazione dati
+(statico e iniettato dinamicamente), ormai non più necessario e a
+rischio tocco accidentale. La funzione resta nel codice come riserva
+nascosta, senza alcun pulsante visibile. Cache-busting
+`?v=2026-fix12`, cache service worker `mecroy-cache-v21-fix12`.
 
 ## Commesse ore: formato PRIMO-A-SECONDO (2026-fix11)
 

@@ -7108,7 +7108,7 @@ async function inizializzaAutenticazione() {
 }
 
 // ============================================
-// MIGRAZIONE (una tantum)
+// MIGRAZIONE (una tantum, funzione nascosta di riserva: nessun pulsante in interfaccia)
 // ============================================
 async function migraDatiVecchi() {
   if (typeof utenteCorrente === 'undefined' || !utenteCorrente || utenteCorrente.ruolo !== 'admin') {
@@ -7116,8 +7116,6 @@ async function migraDatiVecchi() {
   }
   if (!(await confermaInApp('MIGRAZIONE DATI\n\nVerranno COPIATI i dati vecchi nelle nuove collezioni.\nGli array in dati/main resteranno come backup.\n\nProcedere?', 'Procedi', { pericolo: false }))) return;
 
-  const btn = document.getElementById('btn-migra-dati');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Migrazione...'; }
 
   try {
     const snap = await _dbFirestore().collection('dati').doc('main').get();
@@ -7131,7 +7129,6 @@ async function migraDatiVecchi() {
     const utenti = d.utenti || [];
     let contaReg = 0, contaRich = 0, contaNot = 0, contaUt = 0;
 
-    if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Utenti...';
     for (const u of utenti) {
       if (!u.username) continue;
       // Non ricopiare mai le vecchie password nelle nuove collezioni.
@@ -7140,7 +7137,6 @@ async function migraDatiVecchi() {
     }
 
     const BATCH = 500;
-    if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registrazioni...';
     for (let i = 0; i < registrazioni.length; i += BATCH) {
       const batch = _dbFirestore().batch();
       registrazioni.slice(i, i + BATCH).forEach(r => {
@@ -7149,7 +7145,6 @@ async function migraDatiVecchi() {
       });
       await batch.commit();
     }
-    if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Richieste...';
     for (let i = 0; i < richieste.length; i += BATCH) {
       const batch = _dbFirestore().batch();
       richieste.slice(i, i + BATCH).forEach(r => {
@@ -7158,7 +7153,6 @@ async function migraDatiVecchi() {
       });
       await batch.commit();
     }
-    if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Notifiche...';
     for (let i = 0; i < notifiche.length; i += BATCH) {
       const batch = _dbFirestore().batch();
       notifiche.slice(i, i + BATCH).forEach(n => {
@@ -7175,42 +7169,10 @@ async function migraDatiVecchi() {
     });
 
     mostraAvviso(`✅ MIGRAZIONE COMPLETATA\n\n• ${contaReg} registrazioni\n• ${contaRich} richieste\n• ${contaNot} notifiche\n• ${contaUt} utenti`);
-    if (btn) { btn.innerHTML = '<i class="fas fa-check"></i> Migrazione completata'; btn.style.background = '#28a745'; }
   } catch (err) {
     console.error('❌ Errore migrazione:', err);
     mostraAvviso('❌ Errore: ' + err.message + '\n\nRiprova. I dati vecchi non sono stati toccati.');
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-database"></i> MIGRA DATI (admin)'; }
   }
-}
-
-function iniettaBottoneMigrazione() {
-  if (!window.utenteCorrente || utenteCorrente.ruolo !== 'admin') return;
-  const wrapper = document.querySelector('#panel-dipendenti .dipendenti-azioni-wrapper');
-  if (!wrapper) return;
-  if (document.getElementById('btn-migra-dati')) return;
-  const btn = document.createElement('button');
-  btn.id = 'btn-migra-dati';
-  btn.className = 'btn-danger';
-  btn.style.cssText = 'margin-top:15px;background:#b71c1c;';
-  btn.innerHTML = '<i class="fas fa-database"></i> MIGRA DATI (admin)';
-  btn.onclick = migraDatiVecchi;
-  wrapper.appendChild(btn);
-  const status = document.createElement('div');
-  status.id = 'migrazione-status';
-  status.style.cssText = 'margin-top:10px;font-size:0.85em;';
-  status.innerHTML = '<em>Verifica stato migrazione...</em>';
-  wrapper.appendChild(status);
-  _dbFirestore().collection('dati').doc('main').get().then(snap => {
-    if (snap.exists && snap.data().migrazione_fatta === true) {
-      const d = snap.data();
-      status.innerHTML = `<span style="color:#28a745;">✅ Migrato il ${new Date(d.migrazione_data).toLocaleString('it-IT')}</span>`;
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fas fa-check"></i> Già migrato';
-      btn.style.background = '#28a745';
-    } else {
-      status.innerHTML = '<span style="color:#d32f2f;">⚠️ Migrazione NON eseguita</span>';
-    }
-  });
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -7287,13 +7249,6 @@ document.addEventListener('DOMContentLoaded', function () {
   if (inputAdmin) inputAdmin.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); nmConfermaCancellazione(); }
   });
-
-  const observer = new MutationObserver(() => {
-    if (window.utenteCorrente && document.querySelector('#panel-dipendenti.active')) {
-      iniettaBottoneMigrazione();
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
   // Subito, non dopo 500ms: il pulsante impronta non deve far
   // saltare il login un attimo dopo la comparsa.
