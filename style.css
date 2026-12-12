@@ -5298,3 +5298,14 @@ td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 
   .btn-condividi-commessa { font-size: .68em !important; }
 }
 .dark-mode .nm-btn-cancella-commessa { background: rgba(220,53,69,.16); color: #ff8a94; }
+
+/* Installa app + attiva notifiche + toast (2026-inst1) */
+.btn-installa-app{width:100%;min-height:36px;margin-top:10px;background:#fff;border:2px solid #00695C;color:#00695C;border-radius:10px;font-weight:700;font-size:.92em;cursor:pointer}
+.installa-ios{margin-top:8px;background:#eef6f4;border:1px solid #bcd8d2;color:#00574c;border-radius:10px;padding:8px 10px;font-size:.82em;text-align:center}
+.logout-row{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+.btn-installa-mini{min-height:30px;padding:4px 10px;border-radius:999px;border:1.5px solid #00695C;background:#fff;color:#00695C;font-weight:700;font-size:.78em;cursor:pointer;white-space:nowrap}
+.btn-notifiche-mini{background:#fff8e1;border-color:#e0a800;color:#7a5b00}
+.dark-mode .btn-installa-app,.dark-mode .btn-installa-mini{background:#1e2a28;color:#7fd8c6}
+.toast-notifica{position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;background:#003B33;color:#fff;border-radius:12px;padding:11px 13px;font-size:.88em;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;pointer-events:none;transform:translateY(8px);transition:.25s}
+.toast-notifica.visibile{opacity:1;pointer-events:auto;transform:none}
+.login-box button.btn-installa-app{background:#fff;color:#00695C;border:2px solid #00695C;font-size:.92em;padding:8px}

@@ -27,13 +27,14 @@ messaging.onBackgroundMessage((payload) => {
 
   const titolo = payload.data?.title || 'MEC-ROY';
   const corpo = payload.data?.body || 'Ricordati di registrare le ore!';
-  const icona = payload.data?.icon || 'images/logo-192.png';
-  const url = payload.data?.url || '/';
+  const base = new URL('../', self.registration.scope);
+  const icona = payload.data?.icon || new URL('images/logo-192.png', base).href;
+  const url = payload.data?.url || new URL('index.html', base).href;
 
   const opzioni = {
     body: corpo,
     icon: icona,
-    badge: 'images/logo-192.png',
+    badge: new URL('images/logo-192.png', base).href,
     vibrate: [500, 200, 500, 200, 500], // Vibrazione insistente
     data: { url: url },
     requireInteraction: true, // La notifica non sparisce finché non la clicchi
@@ -45,7 +46,7 @@ messaging.onBackgroundMessage((payload) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const urlDaAprire = event.notification.data?.url || '/';
+  const urlDaAprire = event.notification.data?.url || new URL('../index.html', self.registration.scope).href;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {

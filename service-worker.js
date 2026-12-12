@@ -3,15 +3,15 @@
 // Solo cache. Le notifiche sono gestite da firebase-messaging-sw.js
 // ============================================
 
-const CACHE_NAME = 'mecroy-cache-v9-nm';
+const CACHE_NAME = 'mecroy-cache-v10-inst';
 
 // File da mettere in cache (per funzionamento offline)
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-nm1',
-  './script.js?v=2026-nm1',
-  './lingue.js?v=2026-nm1',
+  './style.css?v=2026-inst1',
+  './script.js?v=2026-inst1',
+  './lingue.js?v=2026-inst1',
   './manifest.json',
   './images/logo.png',
   './images/logo-192.png',
@@ -109,4 +109,14 @@ self.addEventListener('fetch', (event) => {
       });
     })
   );
+});
+
+// Click su notifica locale (app aperta): riporta all'app.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || './index.html';
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) { if ('focus' in c) return c.focus(); }
+    if (clients.openWindow) return clients.openWindow(url);
+  }));
 });

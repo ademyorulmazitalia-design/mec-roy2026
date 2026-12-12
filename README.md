@@ -173,3 +173,9 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 ## Numeri Mancanti compatto + vista dipendente (2026-nm1)
 - Lista commesse: card basse e dense a 2 colonne, codice su una riga, cestino come piccola icona discreta (niente fascia rossa), pulsante Crea Nuova Commessa compatto; dettaglio cartelle, popup numeri e modale crea commessa compatti e coerenti col resto.
 - Vista dipendente rifinita: Registra Ore e Richiedi con campi affiancati dove sensato, textarea e pulsanti compatti, poco scroll da telefono.
+
+## Installa app + notifiche affidabili (2026-inst1)
+- Pulsante "Installa app" al login e nell'header (solo se installabile; su iPhone istruzioni Condividi → Aggiungi alla schermata Home; nascosto se già installata).
+- Service worker cache registrato sempre (serve per installazione/offline).
+- FCM: service worker messaging con scope dedicato (prima condivideva lo scope con quello cache e le push a app chiusa arrivavano a intermittenza), token salvato in `token_fcm` + `tokens_fcm` (più dispositivi), notifiche mostrate anche ad app aperta (onMessage + avviso in-app), pulsante "Attiva notifiche" se il permesso manca.
+- Le push restano inviate dalle Cloud Function esistenti tramite `richieste_trigger` / `notifiche_manuali_trigger` (trigger richieste saltati nel weekend).

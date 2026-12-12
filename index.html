@@ -46,10 +46,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-nm1" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-inst1" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-nm1" />
+    <link rel="stylesheet" href="style.css?v=2026-inst1" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -60,7 +60,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-nm1"></script>
+  <script defer src="lingue.js?v=2026-inst1"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -131,6 +131,11 @@
         <i class="fas fa-list-ol"></i> <span data-i18n="login_numeri_mancanti">NUMERI MANCANTI</span>
       </button>
 
+      <button id="btn-installa-login" onclick="installaApp()" class="btn-installa-app" style="display:none;">
+        <i class="fas fa-download"></i> <span data-i18n="installa_app">Installa app</span>
+      </button>
+      <div id="installa-ios-istruzioni" class="installa-ios" style="display:none;" data-i18n="installa_ios">Per installare su iPhone: tocca Condividi, poi “Aggiungi alla schermata Home”.</div>
+
       <div id="errore" style="color:red;display:none;margin-top:10px;text-align:center;" data-i18n="login_errore">Credenziali errate</div>
       <div id="errore-bio" style="color:#d32f2f;display:none;margin-top:10px;text-align:center;font-size:0.9em;"></div>
     </div>
@@ -185,6 +190,12 @@
 
     <!-- SECONDO HEADER (Solo per Logout) - Spinto a destra e senza margini extra -->
     <div class="logout-row">
+      <button id="btn-installa-header" onclick="installaApp()" class="btn-installa-mini" style="display:none;">
+        <i class="fas fa-download"></i> <span data-i18n="installa_app">Installa app</span>
+      </button>
+      <button id="btn-attiva-notifiche" onclick="chiediPermessoNotifiche(true)" class="btn-installa-mini btn-notifiche-mini" style="display:none;">
+        <i class="fas fa-bell"></i> <span data-i18n="notifiche_attiva">Attiva notifiche</span>
+      </button>
             <button onclick="logout()" class="btn-logout">
         <i class="fas fa-sign-out-alt"></i> 
         <span data-i18n="header_logout">Logout</span>
@@ -1304,7 +1315,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-nm1"></script>
+<script defer src="script.js?v=2026-inst1"></script>
 
 </body>
 </html>

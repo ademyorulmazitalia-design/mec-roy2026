@@ -616,8 +616,17 @@ function attivaAscoltoRealtime() {
 
   // 4. notifiche
   _unsubNot = notAscolta(arr => {
+    const primaVolta = _notificheNote === null;
+    if (primaVolta) _notificheNote = new Set(arr.map(n => String(n.id)));
     dati.notifiche = arr;
-    if (utenteCorrente) aggiornaBadgeNotifiche();
+    if (utenteCorrente) {
+      aggiornaBadgeNotifiche();
+      if (!primaVolta) {
+        arr.filter(n => n.utente_id === utenteCorrente.username && !n.letto && !_notificheNote.has(String(n.id)))
+          .forEach(n => mostraToastNotifica(n.messaggio || 'MEC-ROY'));
+      }
+    }
+    arr.forEach(n => _notificheNote.add(String(n.id)));
   });
 
   // 5. utenti
@@ -5658,16 +5667,51 @@ const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEF
 
 // Firebase Messaging + il suo service worker vengono caricati solo
 // dopo il login, quando servono le notifiche: non all'apertura.
+let _notificheNote = null;
+function mostraToastNotifica(testo) {
+  try {
+    let toast = document.getElementById('toast-notifica');
+    if (!toast) { toast = document.createElement('div'); toast.id = 'toast-notifica'; toast.className = 'toast-notifica'; document.body.appendChild(toast); }
+    toast.textContent = '🔔 ' + testo;
+    toast.classList.add('visibile');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => toast.classList.remove('visibile'), 6000);
+    toast.onclick = () => { toast.classList.remove('visibile'); if (typeof mostraNotifiche === 'function') mostraNotifiche(); };
+  } catch (e) {}
+}
+
 let _messagingPromise = null;
+let _swMessagingReg = null;
 function ottieniMessaging() {
   if (_messagingPromise) return _messagingPromise;
   _messagingPromise = (async () => {
     await caricaLibreriaLazy('messaging');
     if (!firebase.messaging.isSupported || !firebase.messaging.isSupported()) return null;
     if ('serviceWorker' in navigator) {
-      await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+      // Scope separato: il service worker cache (service-worker.js)
+      // occupa lo scope principale; se anche quello FCM usa lo stesso
+      // scope si sostituiscono a vicenda e le push a app chiusa
+      // arrivano a intermittenza (o mai).
+      _swMessagingReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {
+        scope: './firebase-cloud-messaging-push-scope'
+      });
     }
-    return firebase.messaging();
+    const messaging = firebase.messaging();
+    // App aperta in primo piano: FCM NON mostra nulla da solo,
+    // senza onMessage la notifica sembrava persa.
+    if (typeof messaging.onMessage === 'function' && !messaging._mecroyOnMessage) {
+      messaging._mecroyOnMessage = true;
+      messaging.onMessage(payload => {
+        const titolo = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'MEC-ROY';
+        const corpo = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || '';
+        mostraToastNotifica(corpo ? titolo + ': ' + corpo : titolo);
+        if (typeof aggiornaBadgeNotifiche === 'function') aggiornaBadgeNotifiche();
+        if ('Notification' in window && Notification.permission === 'granted' && _swMessagingReg) {
+          _swMessagingReg.showNotification(titolo, { body: corpo, icon: 'images/logo-192.png', badge: 'images/logo-192.png', data: { url: './index.html' } }).catch(() => {});
+        }
+      });
+    }
+    return messaging;
   })().catch(err => {
     _messagingPromise = null;
     throw err;
@@ -5675,10 +5719,11 @@ function ottieniMessaging() {
   return _messagingPromise;
 }
 
-async function chiediPermessoNotifiche() {
+async function chiediPermessoNotifiche(manuale) {
+  aggiornaPulsanteNotifiche();
   if (!utenteCorrente || !utenteCorrente.username) return;
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'denied') return;
+  if (!('Notification' in window)) { if (manuale) alert(t('notifiche_bloccate')); return; }
+  if (Notification.permission === 'denied') { if (manuale) alert(t('notifiche_bloccate')); aggiornaPulsanteNotifiche(); return; }
 
   // 1. Chiedi il permesso all'utente
   if (Notification.permission === 'default') {
@@ -5689,9 +5734,11 @@ async function chiediPermessoNotifiche() {
   try {
     // 2. Carica Messaging e registra il suo service worker (lazy)
     const messaging = await ottieniMessaging();
-    if (!messaging) return;
-    const swReg = await navigator.serviceWorker.ready;
-    console.log('✅ Service Worker pronto, scope:', swReg.scope);
+    if (!messaging) { if (manuale) alert(t('notifiche_bloccate')); return; }
+    // Registrazione FCM esplicita (scope dedicato), NON
+    // navigator.serviceWorker.ready che può restituire il SW cache.
+    const swReg = _swMessagingReg;
+    console.log('✅ Service Worker FCM pronto, scope:', swReg && swReg.scope);
 
     // 3. ORA chiedi il token, passando la registrazione esplicita
     const token = await messaging.getToken({
@@ -5706,19 +5753,34 @@ async function chiediPermessoNotifiche() {
 
     const utente = dati.utenti.find(u => u.username === utenteCorrente.username);
     if (!utente) return;
-    if (utente.token_fcm === token) {
-      console.log('ℹ️ Token già aggiornato.');
-      return;
+    const giaNoto = utente.token_fcm === token && Array.isArray(utente.tokens_fcm) && utente.tokens_fcm.includes(token);
+    if (!giaNoto) {
+      // token_fcm = ultimo dispositivo (compatibilità Cloud Function);
+      // tokens_fcm = tutti i dispositivi, così telefono e tablet
+      // non si rubano il token a vicenda.
+      utente.token_fcm = token;
+      utente.tokens_fcm = Array.from(new Set([...(utente.tokens_fcm || []), token]));
+      await utenteAggiorna(utente.username, {
+        token_fcm: token,
+        tokens_fcm: firebase.firestore.FieldValue.arrayUnion(token),
+        token_aggiornato_il: new Date().toISOString()
+      });
+      console.log('🎉 Token FCM salvato con successo nel database!');
     }
-
-    // 4. Salva il token nel database
-    utente.token_fcm = token;
-    await utenteAggiorna(utente.username, { token_fcm: token });
-    console.log('🎉 Token FCM salvato con successo nel database!');
+    aggiornaPulsanteNotifiche();
+    if (manuale) alert(t('notifiche_attive'));
 
   } catch (err) {
     console.error('❌ Errore FCM:', err);
+    if (manuale) alert(t('notifiche_bloccate'));
   }
+  aggiornaPulsanteNotifiche();
+}
+function aggiornaPulsanteNotifiche() {
+  const btn = document.getElementById('btn-attiva-notifiche');
+  if (!btn) return;
+  const supportate = 'Notification' in window;
+  btn.style.display = (supportate && Notification.permission !== 'granted') ? '' : 'none';
 }
 async function ascoltaRinnovoToken() {
   if (!utenteCorrente) return;
@@ -5728,6 +5790,51 @@ async function ascoltaRinnovoToken() {
       messaging.onTokenRefresh(async () => { await chiediPermessoNotifiche(); });
     }
   } catch (err) {}
+}
+
+// ============================================
+// INSTALLA APP (PWA) + SERVICE WORKER CACHE
+// ============================================
+let _promptInstalla = null;
+function appGiaInstallata() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function dispositivoIOS() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function aggiornaPulsantiInstalla() {
+  const mostra = !appGiaInstallata() && (!!_promptInstalla || dispositivoIOS());
+  ['btn-installa-login', 'btn-installa-header'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.style.display = mostra ? '' : 'none';
+  });
+}
+async function installaApp() {
+  if (_promptInstalla) {
+    _promptInstalla.prompt();
+    try { await _promptInstalla.userChoice; } catch (e) {}
+    _promptInstalla = null;
+    aggiornaPulsantiInstalla();
+  } else if (dispositivoIOS()) {
+    const box = document.getElementById('installa-ios-istruzioni');
+    if (box) { box.style.display = box.style.display === 'none' ? 'block' : 'none'; }
+    else alert(t('installa_ios'));
+  }
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _promptInstalla = e;
+  aggiornaPulsantiInstalla();
+});
+window.addEventListener('appinstalled', () => { _promptInstalla = null; aggiornaPulsantiInstalla(); });
+// Il SW cache va registrato sempre: senza, Chrome non propone
+// l'installazione e l'app non funziona offline.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js').catch(err => console.warn('SW cache:', err));
+    aggiornaPulsantiInstalla();
+    aggiornaPulsanteNotifiche();
+  });
 }
 
 // ============================================
