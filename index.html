@@ -26,16 +26,17 @@
     #stato-aggiornamento{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:9999;background:rgba(0,59,51,.92);color:#fff;font-size:.78em;font-weight:600;padding:6px 12px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap;min-width:168px;text-align:center;font-variant-numeric:tabular-nums}
     #stato-aggiornamento.errore{background:rgba(140,35,45,.94)}
 
-    /* Splash logo apertura fredda (fix32): solo prima apertura della
-       sessione, 1 secondo, poi login/app già caricati sotto. */
+    /* Splash logo apertura fredda (fix33): coerente con splash nativa
+       Android/Chrome (sfondo #00695C, logo in cerchio bianco), solo
+       prima apertura della sessione, circa 1 secondo totale. */
     #splash-logo{display:none}
-    html.splash-logo-attiva{scrollbar-gutter:auto;overflow:hidden} html.splash-logo-attiva #splash-logo{display:flex;position:fixed;inset:0;z-index:100000;align-items:center;justify-content:center;background:linear-gradient(150deg,#01815f 0%,#036b34 52%,#003B33 100%);opacity:1;transition:opacity .18s ease}
+    html.splash-logo-attiva{scrollbar-gutter:auto;overflow:hidden} html.splash-logo-attiva #splash-logo{display:flex;position:fixed;inset:0;z-index:100000;align-items:center;justify-content:center;background:#00695C;opacity:1;transition:opacity .18s ease}
     html.splash-logo-attiva #splash-logo.splash-uscita{opacity:0;pointer-events:none}
-    .splash-logo-box{text-align:center;padding:28px 34px;background:linear-gradient(180deg,#fff 0%,#f4fbf7 100%);border-radius:26px;box-shadow:0 24px 60px rgba(0,0,0,.35);margin:20px}
-    .splash-logo-box img{width:min(240px,68vw);height:auto;max-height:190px;object-fit:contain;display:block;margin:0 auto}
-    .splash-logo-nome{margin-top:10px;font-size:1.55em;font-weight:800;color:#005f4b;letter-spacing:.02em}
-    .splash-logo-sotto{margin-top:3px;font-size:.95em;color:#5b756c}
-    html.tema-scuro.splash-logo-attiva #splash-logo{background:linear-gradient(160deg,#0c1413 0%,#123128 55%,#0e1715 100%)}
+    .splash-logo-box{text-align:center;margin:20px}
+    .splash-logo-cerchio{width:min(240px,62vw);aspect-ratio:1;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto;overflow:hidden}
+    .splash-logo-cerchio img{width:78%;height:auto;object-fit:contain;display:block}
+    .splash-logo-nome{margin-top:18px;font-size:1.55em;font-weight:800;color:#fff;letter-spacing:.02em}
+    .splash-logo-sotto{margin-top:3px;font-size:.95em;color:#c8e6dd}
     @media (prefers-reduced-motion:reduce){html.splash-logo-attiva #splash-logo{transition:none}}
     #caricamento-iniziale{display:none;text-align:center;padding:60px 20px;color:#00695C;font-weight:600}
     /* !important: deve vincere anche sullo style inline impostato da JS */
@@ -110,10 +111,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix32" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix33" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix32" />
+    <link rel="stylesheet" href="style.css?v=2026-fix33" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -124,7 +125,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix32"></script>
+  <script defer src="lingue.js?v=2026-fix33"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -186,7 +187,7 @@
   </script>
 </head>
 <body class="caricamento-js">
-<div id="splash-logo" aria-hidden="true"><div class="splash-logo-box"><img src="images/logo-512.png" alt="" fetchpriority="high" decoding="async" /><div class="splash-logo-nome">MEC-ROY srls</div><div class="splash-logo-sotto">registro ore</div></div></div>
+<div id="splash-logo" aria-hidden="true"><div class="splash-logo-box"><div class="splash-logo-cerchio"><img src="images/logo.png" alt="" fetchpriority="high" decoding="async" /></div><div class="splash-logo-nome">MEC-ROY srls</div><div class="splash-logo-sotto">registro ore</div></div></div>
 
 <div class="container" id="app-container">
 
@@ -263,7 +264,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix32'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix33'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1507,7 +1508,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix32"></script>
+<script defer src="script.js?v=2026-fix33"></script>
 
 </body>
 </html>

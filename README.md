@@ -6,6 +6,18 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Logo unico splash (2026-fix33)
+
+Corretto il doppio logo all'apertura: prima Android/Chrome mostrava la
+splash nativa con icona ritagliata tonda, poi la splash interna
+rettangolare fix32. Ora icone maskable vere (logo centrato in cerchio
+bianco con margine di sicurezza su sfondo #00695C, SVG scalabile, logo nel cerchio sicuro) e
+splash interna identica alla nativa: sfondo #00695C pieno, logo in
+cerchio bianco, niente scheda rettangolare, circa 1 secondo totale.
+Per aggiornare anche icona/splash nativa Android puo' servire
+disinstallare e reinstallare l'app da Chrome. Cache-busting
+`?v=2026-fix33`, cache service worker `mecroy-cache-v42-fix33`.
+
 ## Splash logo apertura (2026-fix32)
 
 All'apertura fredda dell'app compare per 1 secondo una schermata pulita
