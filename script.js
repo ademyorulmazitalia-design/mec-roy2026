@@ -224,6 +224,18 @@ let prossimoId = 1;
 let commessaCorrenteDettaglio = null;
 let datiCaricati = false;
 let _migrazioneDatiFatta = false;
+// Avvio immediato da cache (2026-fix7): la main può comparire con
+// profilo/dati dell'ultima sessione confermata mentre Auth e
+// Firestore si aggiornano in sottofondo. La cache non contiene
+// password né token FCM e viene cancellata al logout.
+const CACHE_AVVIO_KEY = 'mecroy_cache_avvio_v1';
+let _avvioDaCache = false;
+let _sessioneConfermata = false;
+let _datiFreschi = false;
+let _ultimoErroreDati = null;
+let _timerSalvaCacheAvvio = null;
+let _caricaDatiInCorso = null;
+let _ultimoTentativoDati = null; // {at, freschi} anti doppia lettura in serie
 
 // ✅ FIX #21: variabile foto dichiarata globalmente in cima
 window._fotoNuovoDipendenteBase64 = null;
@@ -445,7 +457,7 @@ function richiestaDiDipendente(r, dip) {
 // Unisce eventuali array legacy di dati/main (backup pre-
 // migrazione) con le collezioni, senza doppioni per id:
 // se alcune ore esistono solo lì, tornano visibili.
-function unisciLegacy(mainData) {
+function unisciLegacy(mainData, target = dati) {
   if (!mainData) return;
   const unisci = (destinazione, legacy) => {
     if (!Array.isArray(legacy)) return;
@@ -454,14 +466,14 @@ function unisciLegacy(mainData) {
       if (x && !ids.has(String(x.id))) { destinazione.push(x); ids.add(String(x.id)); }
     });
   };
-  unisci(dati.registrazioni, mainData.registrazioni);
-  unisci(dati.richieste, mainData.richieste);
-  unisci(dati.notifiche, mainData.notifiche);
+  unisci(target.registrazioni, mainData.registrazioni);
+  unisci(target.richieste, mainData.richieste);
+  unisci(target.notifiche, mainData.notifiche);
   if (Array.isArray(mainData.utenti)) {
-    const usernames = new Set(dati.utenti.map(u => chiaveUtente(u.username)));
+    const usernames = new Set(target.utenti.map(u => chiaveUtente(u.username)));
     mainData.utenti.forEach(u => {
       if (u && u.username && !usernames.has(chiaveUtente(u.username))) {
-        dati.utenti.push(profiloSenzaPassword(u));
+        target.utenti.push(profiloSenzaPassword(u));
         usernames.add(chiaveUtente(u.username));
       }
     });
@@ -474,80 +486,74 @@ function unisciLegacy(mainData) {
 
 // ✅ FIX #4: caricaDati legge correttamente le notifiche
 // ✅ FIX #37: legge solo da sottocollezioni (niente array vecchi)
-async function caricaDati() {
-  // 1. dati/main → aziende e commesse
-  let mainData = null;
-  try {
-    const snap = await _dbFirestore().collection('dati').doc('main').get();
-    if (snap.exists) mainData = snap.data();
-  } catch (e) {
-    console.warn('⚠️ Errore lettura dati/main:', e);
+function caricaDati() {
+  // Deduplica: ripristino sessione e entraInApp possono chiedere i
+  // dati freschi insieme, una sola lettura in parallelo.
+  if (_caricaDatiInCorso) return _caricaDatiInCorso;
+  // Precarico e entraInApp arrivano a pochi ms di distanza: se un
+  // tentativo è appena finito, riusane l'esito invece di rifare
+  // un secondo giro di rete in serie.
+  if (_ultimoTentativoDati && Date.now() - _ultimoTentativoDati.at < 10000) {
+    return Promise.resolve(_ultimoTentativoDati.freschi);
   }
-
-  if (!mainData) {
-    // Fallback localStorage
-    const saved = localStorage.getItem('datiLavoroV2');
-    if (saved) {
-      try {
-        dati = JSON.parse(saved);
-        if (!dati.aziende) dati.aziende = [{ id: 1, nome: 'MEC-ROY srls' }];
-        if (!dati.commesse) dati.commesse = [];
-        if (!dati.utenti) dati.utenti = [];
-        dati.utenti = dati.utenti.map(u => profiloSenzaPassword(u));
-        if (!dati.registrazioni) dati.registrazioni = [];
-        if (!dati.richieste) dati.richieste = [];
-        if (!dati.notifiche) dati.notifiche = [];
-        return dati;
-      } catch (e) {
-        console.warn('⚠️ localStorage corrotto:', e);
-      }
-    }
-    // Default: nessun utente predefinito. Gli account si creano da
-    // Firebase Authentication / pannello Dipendenti (vedi README).
-    dati = {
-      utenti: [],
-      commesse: [], registrazioni: [], richieste: [], notifiche: [],
-      aziende: [{ id: 1, nome: 'MEC-ROY srls' }]
-    };
-    return dati;
-  }
-
-  // 2. Copia base
-  _migrazioneDatiFatta = mainData.migrazione_fatta === true;
-  dati.aziende = mainData.aziende || [{ id: 1, nome: 'MEC-ROY srls' }];
-  dati.commesse = mainData.commesse || [];
-  dati.registrazioni = [];
-  dati.richieste = [];
-  dati.notifiche = [];
-  dati.utenti = [];
-
-  // 3. Leggi TUTTE le collezioni in parallelo (fix #4)
+  _caricaDatiInCorso = caricaDatiInterna()
+    .then(freschi => { _ultimoTentativoDati = { at: Date.now(), freschi }; return freschi; })
+    .finally(() => { _caricaDatiInCorso = null; });
+  return _caricaDatiInCorso;
+}
+async function caricaDatiInterna() {
+  // Letture in parallelo e sostituzione atomica: i dati freschi
+  // rimpiazzano la cache solo se TUTTE le letture riescono. Se una
+  // fallisce, la cache resta visibile ma marcata come non aggiornata
+  // (niente dati vecchi mascherati da nuovi, niente mezze collezioni
+  // che creano doppioni o totali incoerenti).
   try {
-    const [regSnap, richSnap, notSnap, utSnap] = await Promise.all([
-      _dbFirestore().collection('registrazioni').get(),
-      _dbFirestore().collection('richieste').get(),
-      _dbFirestore().collection('notifiche').get(),   // ✅ CORRETTO
-      _dbFirestore().collection('utenti').get()
+    const db = _dbFirestore();
+    const [mainSnap, regSnap, richSnap, notSnap, utSnap] = await Promise.all([
+      db.collection('dati').doc('main').get(),
+      db.collection('registrazioni').get(),
+      db.collection('richieste').get(),
+      db.collection('notifiche').get(),
+      db.collection('utenti').get()
     ]);
+    if (!mainSnap.exists) {
+      throw Object.assign(new Error('dati/main non trovato'),
+        { code: 'mecroy/dati-main-mancante' });
+    }
+    const mainData = mainSnap.data() || {};
+    const nuoviDati = {
+      aziende: mainData.aziende || [{ id: 1, nome: 'MEC-ROY srls' }],
+      commesse: mainData.commesse || [],
+      registrazioni: [], richieste: [], notifiche: [], utenti: []
+    };
+    regSnap.forEach(d => nuoviDati.registrazioni.push(d.data()));
+    richSnap.forEach(d => nuoviDati.richieste.push(d.data()));
+    notSnap.forEach(d => nuoviDati.notifiche.push(d.data()));
+    utSnap.forEach(d => nuoviDati.utenti.push(profiloDaDocumento(d)));
+    unisciLegacy(mainData, nuoviDati);
 
-    regSnap.forEach(d => dati.registrazioni.push(d.data()));
-    richSnap.forEach(d => dati.richieste.push(d.data()));
-    notSnap.forEach(d => dati.notifiche.push(d.data()));
-    utSnap.forEach(d => dati.utenti.push(profiloDaDocumento(d)));
-    unisciLegacy(mainData);
+    _migrazioneDatiFatta = mainData.migrazione_fatta === true;
+    dati = nuoviDati;
+    let maxId = 0;
+    dati.registrazioni.forEach(r => { if (Number(r.id) > maxId) maxId = Number(r.id); });
+    dati.richieste.forEach(r => { if (Number(r.id) > maxId) maxId = Number(r.id); });
+    dati.notifiche.forEach(n => { if (Number(n.id) > maxId) maxId = Number(n.id); });
+    prossimoId = maxId + 1;
+    datiCaricati = true;
+    _datiFreschi = true;
+    _ultimoErroreDati = null;
+    try {
+      const copiaCache = { ...dati, utenti: (dati.utenti || []).map(u => profiloSenzaPassword(u)) };
+      localStorage.setItem('datiLavoroV2', JSON.stringify(copiaCache));
+    } catch (e) {}
+    if (_sessioneConfermata && utenteCorrente) salvaCacheAvvio();
+    return true;
   } catch (e) {
-    console.warn('⚠️ Errore lettura sottocollezioni:', e);
+    console.warn('⚠️ Errore caricamento dati freschi:', e);
+    _datiFreschi = false;
+    _ultimoErroreDati = e;
+    return false;
   }
-
-  // 4. Calcola prossimoId
-  let maxId = 0;
-  dati.registrazioni.forEach(r => { if (Number(r.id) > maxId) maxId = Number(r.id); });
-  dati.richieste.forEach(r => { if (Number(r.id) > maxId) maxId = Number(r.id); });
-  dati.notifiche.forEach(n => { if (Number(n.id) > maxId) maxId = Number(n.id); });
-  prossimoId = maxId + 1;
-
-  datiCaricati = true; // ✅ AGGIUNTO: i dati sono pronti!
-  return dati;
 }
 
 // ✅ FIX #7: salvaDati imposta correttamente _stoSalvando
@@ -638,6 +644,7 @@ function attivaAscoltoRealtime() {
 
 function aggiornaUIDopoRealtime() {
   if (!utenteCorrente) return;
+  pianificaSalvaCacheAvvio();
   aggiornaBadgeRichieste();
   aggiornaBadgeNotifiche();
 
@@ -819,6 +826,7 @@ function salvaRicordami(username, attivo) {
   } else {
     localStorage.removeItem('ricordami_username');
     localStorage.removeItem('ricordami_attivo');
+    cancellaCacheAvvio();
   }
 }
 
@@ -874,6 +882,158 @@ function annullaMigrazionePassword() {
   _risolviMigrazionePassword = null;
 }
 
+// ── Cache di avvio immediato (2026-fix7) ─────────────────────────
+// Solo profilo senza password/token e ultimi dati già visti da
+// questo utente su questo telefono. Serve a mostrare subito la
+// main al refresh; Auth e dati freschi arrivano in sottofondo e
+// sostituiscono tutto. Cancellata al logout e se la sessione non
+// risulta valida.
+function profiloPerCache(utente) {
+  const profilo = profiloSenzaPassword(utente);
+  delete profilo.token_fcm;
+  delete profilo.tokens_fcm;
+  return profilo;
+}
+function datiPerCache() {
+  return {
+    utenti: (dati.utenti || []).map(u => profiloPerCache(u)),
+    commesse: dati.commesse || [],
+    aziende: dati.aziende || [{ id: 1, nome: 'MEC-ROY srls' }],
+    registrazioni: dati.registrazioni || [],
+    richieste: dati.richieste || [],
+    notifiche: dati.notifiche || []
+  };
+}
+function salvaCacheAvvio() {
+  try {
+    if (!_sessioneConfermata || !utenteCorrente || !utenteCorrente.username) return;
+    if (localStorage.getItem('ricordami_attivo') !== 'true') return;
+    localStorage.setItem(CACHE_AVVIO_KEY, JSON.stringify({
+      username: utenteCorrente.username,
+      profilo: profiloPerCache(utenteCorrente),
+      dati: datiPerCache(),
+      salvatoIl: Date.now()
+    }));
+  } catch (e) { /* cache piena/non disponibile: avvio normale */ }
+}
+function pianificaSalvaCacheAvvio() {
+  if (!_sessioneConfermata || !utenteCorrente) return;
+  clearTimeout(_timerSalvaCacheAvvio);
+  _timerSalvaCacheAvvio = setTimeout(salvaCacheAvvio, 800);
+}
+function cancellaCacheAvvio() {
+  try {
+    localStorage.removeItem(CACHE_AVVIO_KEY);
+    localStorage.removeItem('datiLavoroV2');
+  } catch (e) {}
+  _avvioDaCache = false;
+}
+function leggiCacheAvvio() {
+  try {
+    if (localStorage.getItem('ricordami_attivo') !== 'true') return null;
+    const username = leggiSessione() || localStorage.getItem('ricordami_username');
+    if (!username) return null;
+    // Impronta attiva: mai main da cache prima dello sblocco.
+    const bioUser = localStorage.getItem('bio_last_user');
+    if (bioUser === username && localStorage.getItem(BIO_STORAGE_KEY + bioUser)) return null;
+    const raw = localStorage.getItem(CACHE_AVVIO_KEY);
+    if (!raw) return null;
+    const cache = JSON.parse(raw);
+    if (!cache || cache.username !== username || !cache.profilo
+        || cache.profilo.username !== username
+        || !['admin', 'dipendente'].includes(cache.profilo.ruolo)
+        || !cache.dati) return null;
+    if (!cache.salvatoIl || Date.now() - cache.salvatoIl > 30 * 24 * 60 * 60 * 1000) {
+      cancellaCacheAvvio();
+      return null;
+    }
+    const d = cache.dati;
+    if (![d.utenti, d.commesse, d.aziende, d.registrazioni, d.richieste, d.notifiche]
+        .every(Array.isArray)) return null;
+    d.utenti = d.utenti.map(u => profiloPerCache(u));
+    cache.profilo = profiloPerCache(cache.profilo);
+    return cache;
+  } catch (e) { return null; }
+}
+function mostraStatoAggiornamento(testo, errore = false) {
+  const el = document.getElementById('stato-aggiornamento');
+  if (!el) return;
+  if (!testo) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.textContent = testo;
+  el.classList.toggle('errore', !!errore);
+  el.style.display = 'block';
+}
+function pannelloAttivo() {
+  const panel = document.querySelector('.panel.active');
+  return panel ? panel.id.replace('panel-', '') : null;
+}
+function configuraEMostraMain(profilo, opzioni = {}) {
+  const tabPrima = opzioni.preservaTab ? pannelloAttivo() : null;
+  const daLista = dati.utenti.find(u => u.username === profilo.username);
+  utenteCorrente = { ...(daLista || {}), ...profiloSenzaPassword(profilo) };
+  if (daLista) Object.assign(daLista, utenteCorrente);
+  else dati.utenti.push(utenteCorrente);
+
+  salvaSessione(utenteCorrente.username);
+  caricaLinguaSalvata(utenteCorrente.username);
+  _nmApertoSenzaLogin = false;
+  const btnLogout = document.querySelector('.btn-logout');
+  if (btnLogout) {
+    btnLogout.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
+    btnLogout.onclick = logout;
+  }
+  const ruoloBadge = document.getElementById('user-ruolo');
+  ruoloBadge.textContent = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
+  ruoloBadge.className = 'badge ' + utenteCorrente.ruolo;
+
+  aggiornaFotoHeader();
+  inizializzaAppPerUtente(utenteCorrente);
+  applicaTraduzioni();
+  popolaTendinaLingua();
+  configuraUIUtente(utenteCorrente);
+  if (tabPrima && tabPrima !== pannelloAttivo()
+      && document.getElementById('panel-' + tabPrima)) {
+    showTab(tabPrima);
+  }
+  if (typeof caricaCalendario === 'function') caricaCalendario();
+
+  const mostraMain = () => {
+    document.documentElement.classList.remove('sessione-probabile');
+    document.getElementById('login-page').style.display = 'none';
+    document.getElementById('main-page').style.display = 'block';
+    document.getElementById('errore').style.display = 'none';
+  };
+  const loginBox = document.querySelector('.login-box');
+  if (opzioni.animazione && loginBox) {
+    loginBox.classList.add('fade-out');
+    setTimeout(() => { mostraMain(); loginBox.classList.remove('fade-out'); }, 220);
+  } else {
+    mostraMain();
+  }
+  return utenteCorrente;
+}
+// Main immediata da cache, prima ancora che Auth risponda. Resta
+// "provvisoria" finché ripristinaSessioneAuth conferma la sessione:
+// se non è valida, cache cancellata e login pulito.
+function entraDaCacheAvvio() {
+  if (utenteCorrente || _nmApertoSenzaLogin) return false;
+  const cache = leggiCacheAvvio();
+  if (!cache) return false;
+  dati = cache.dati;
+  let maxId = 0;
+  dati.registrazioni.forEach(r => { if (Number(r.id) > maxId) maxId = Number(r.id); });
+  dati.richieste.forEach(r => { if (Number(r.id) > maxId) maxId = Number(r.id); });
+  dati.notifiche.forEach(n => { if (Number(n.id) > maxId) maxId = Number(n.id); });
+  prossimoId = maxId + 1;
+  datiCaricati = true;
+  _datiFreschi = false;
+  _avvioDaCache = true;
+  _sessioneConfermata = false;
+  configuraEMostraMain(cache.profilo);
+  mostraStatoAggiornamento('↻ Aggiornamento…');
+  return true;
+}
+
 // Ingresso nell'app dopo autenticazione riuscita (login manuale,
 // ripristino sessione o impronta). I dati si caricano solo ora:
 // con le regole Firestore chiuse, prima del login non sono leggibili.
@@ -881,49 +1041,21 @@ async function entraInApp(profilo, opzioni = {}) {
   if (_entrataInCorso) return false;
   _entrataInCorso = true;
   try {
-    await caricaDati();
-
-    const daLista = dati.utenti.find(u => u.username === profilo.username);
-    utenteCorrente = { ...(daLista || {}), ...profiloSenzaPassword(profilo) };
-    if (daLista) Object.assign(daLista, utenteCorrente);
-    else dati.utenti.push(utenteCorrente);
-
-    salvaSessione(utenteCorrente.username);
-    caricaLinguaSalvata(utenteCorrente.username);
-    _nmApertoSenzaLogin = false;
-    const btnLogout = document.querySelector('.btn-logout');
-    if (btnLogout) {
-      btnLogout.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
-      btnLogout.onclick = logout;
-    }
-
-    // Configura TUTTO (ruolo/tab, tema, lingua, calendario) mentre la
-    // main è ancora nascosta: prima la main compariva "generica" e
-    // 400ms dopo cambiava sotto gli occhi (salto visivo al refresh).
-    const ruoloBadge = document.getElementById('user-ruolo');
-    ruoloBadge.textContent = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
-    ruoloBadge.className = 'badge ' + utenteCorrente.ruolo;
-
-    aggiornaFotoHeader();
-    inizializzaAppPerUtente(utenteCorrente);
-    applicaTraduzioni();
-    popolaTendinaLingua();
-    configuraUIUtente(utenteCorrente);
-    if (typeof caricaCalendario === 'function') caricaCalendario();
+    const eraDaCache = _avvioDaCache;
+    _sessioneConfermata = true;
+    const freschi = await caricaDati();
+    configuraEMostraMain(profilo, {
+      animazione: opzioni.animazione && !eraDaCache,
+      preservaTab: eraDaCache
+    });
     attivaAscoltoRealtime();
-
-    const mostraMain = () => {
-      document.documentElement.classList.remove('sessione-probabile');
-      document.getElementById('login-page').style.display = 'none';
-      document.getElementById('main-page').style.display = 'block';
-      document.getElementById('errore').style.display = 'none';
-    };
-    const loginBox = document.querySelector('.login-box');
-    if (opzioni.animazione && loginBox) {
-      loginBox.classList.add('fade-out');
-      setTimeout(() => { mostraMain(); loginBox.classList.remove('fade-out'); }, 220);
+    _avvioDaCache = false;
+    if (freschi) {
+      mostraStatoAggiornamento(null);
+      salvaCacheAvvio();
     } else {
-      mostraMain();
+      // Dati non aggiornati: detto chiaramente, mai mascherati.
+      mostraStatoAggiornamento('⚠️ Dati non aggiornati: controlla la connessione', true);
     }
 
     if (opzioni.benvenuto) mostraSchermataBenvenuto(utenteCorrente);
@@ -5706,7 +5838,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix6';
+const APP_VERSION = '2026-fix7';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -6306,7 +6438,12 @@ function gestisciUscitaUI() {
   _uscitaInCorso = true;
   try {
     cancellaSessione();
+    cancellaCacheAvvio();
+    mostraStatoAggiornamento(null);
     utenteCorrente = null;
+    _sessioneConfermata = false;
+    _datiFreschi = false;
+    _ultimoTentativoDati = null;
     _bioVerificato = false;
 
     // Ferma tutti i listener realtime
@@ -6355,13 +6492,21 @@ async function logout() {
 // l'impronta sblocca la sessione Auth già presente, non la sostituisce.
 let _ripristinoInCorso = false;
 async function ripristinaSessioneAuth(user, tentativo = 0) {
-  if (_loginInCorso || _entrataInCorso || _ripristinoInCorso || utenteCorrente) return;
+  if (_loginInCorso || _entrataInCorso || _ripristinoInCorso || (utenteCorrente && !_avvioDaCache)) return;
   if (_nmApertoSenzaLogin) return; // l'utente sta usando Numeri Mancanti
   _ripristinoInCorso = true;
   try {
     const hint = user.displayName
       || localStorage.getItem('ricordami_username')
       || leggiSessione();
+    // Dati freschi in parallelo col profilo (niente serie profilo →
+    // dati): Auth ha già confermato l'utente. Con impronta attiva
+    // per questo utente non precaricare nulla prima dello sblocco.
+    const bioHint = localStorage.getItem('bio_last_user');
+    const improntaDaVerificare = !_bioVerificato && bioHint
+      && (!hint || bioHint === hint)
+      && localStorage.getItem(BIO_STORAGE_KEY + bioHint);
+    if (!improntaDaVerificare) caricaDati();
     const profilo = await leggiProfiloPerAuth(user, hint);
     if (!profilo) {
       // MAI signOut qui: all'avvio, con rete debole/offline, Firestore
@@ -6381,6 +6526,7 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
     if (!_bioVerificato && bioUser === profilo.username
         && localStorage.getItem(BIO_STORAGE_KEY + bioUser)) {
       document.getElementById('username').value = profilo.username;
+      if (_avvioDaCache) { cancellaCacheAvvio(); utenteCorrente = null; mostraStatoAggiornamento(null); }
       mostraSchermataLogin();
       if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
       return;
@@ -6390,7 +6536,23 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
     if (!entrato && !utenteCorrente) throw new Error(t('auth_errore_rete'));
   } catch (err) {
     console.error('❌ Ripristino sessione fallito:', err);
-    if (tentativo < 3 && auth && auth.currentUser && !utenteCorrente) {
+    const codice = err && err.code ? err.code : '';
+    const sessioneNonValida = ['permission-denied', 'firestore/permission-denied',
+      'auth/invalid-credential', 'auth/user-not-found', 'auth/user-disabled',
+      'auth/invalid-user-token', 'auth/user-token-expired'].includes(codice);
+    if (sessioneNonValida) {
+      cancellaCacheAvvio();
+      utenteCorrente = null;
+      _sessioneConfermata = false;
+      mostraStatoAggiornamento(null);
+      mostraSchermataLogin();
+      mostraErroreLogin(messaggioErroreAuth(err));
+      return;
+    }
+    if (_avvioDaCache) {
+      mostraStatoAggiornamento('⚠️ Dati non aggiornati: controlla la connessione', true);
+    }
+    if (tentativo < 3 && auth && auth.currentUser && (!utenteCorrente || _avvioDaCache)) {
       // Errore transitorio (rete/profilo): riprova senza chiedere la
       // password. La sessione resta salvata sul dispositivo.
       _ripristinoInCorso = false;
@@ -6398,8 +6560,10 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
         1500 * (tentativo + 1));
       return;
     }
-    mostraSchermataLogin();
-    mostraErroreLogin(messaggioErroreAuth(err));
+    if (!_avvioDaCache) {
+      mostraSchermataLogin();
+      mostraErroreLogin(messaggioErroreAuth(err));
+    }
   } finally {
     _ripristinoInCorso = false;
   }
@@ -6419,6 +6583,7 @@ async function inizializzaAutenticazione() {
     if (user) {
       ripristinaSessioneAuth(user);
     } else if (utenteCorrente) {
+      // Sessione assente/scaduta: via cache e dati provvisori.
       gestisciUscitaUI();
     } else if (!_nmApertoSenzaLogin) {
       mostraSchermataLogin();
@@ -6429,7 +6594,7 @@ async function inizializzaAutenticazione() {
   });
   // Se il ripristino era fallito per la rete, riprova quando torna.
   window.addEventListener('online', () => {
-    if (auth.currentUser && !utenteCorrente && !_nmApertoSenzaLogin) {
+    if (auth.currentUser && (!utenteCorrente || _avvioDaCache) && !_nmApertoSenzaLogin) {
       ripristinaSessioneAuth(auth.currentUser);
     }
   });
@@ -6554,10 +6719,16 @@ document.addEventListener('DOMContentLoaded', function () {
   // "Caricamento…" finché entraInApp mostra la main già pronta
   // (o mostraSchermataLogin se il ripristino fallisce).
   const loginPage = document.getElementById('login-page');
-  if (loginPage && !document.documentElement.classList.contains('sessione-probabile')) {
-    loginPage.style.display = 'block';
+  // Avvio immediato: se c'è la cache dell'ultima sessione confermata
+  // (Ricordami, niente impronta), la main compare subito già
+  // configurata; Auth e dati freschi si aggiornano in sottofondo.
+  const daCache = entraDaCacheAvvio();
+  if (!daCache) {
+    if (loginPage && !document.documentElement.classList.contains('sessione-probabile')) {
+      loginPage.style.display = 'block';
+    }
+    document.getElementById('main-page').style.display = 'none';
   }
-  document.getElementById('main-page').style.display = 'none';
 
   const adesso = new Date();
   const calMese = document.getElementById('cal-mese');

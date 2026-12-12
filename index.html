@@ -21,6 +21,9 @@
     .modal{display:none}
     .modal.active{display:flex}
     .dropdown-menu{display:none}
+    .panel{display:none}.panel.active{display:block}
+    #stato-aggiornamento{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:9999;background:rgba(0,59,51,.92);color:#fff;font-size:.78em;font-weight:600;padding:6px 12px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
+    #stato-aggiornamento.errore{background:rgba(140,35,45,.94)}
     #caricamento-iniziale{display:none;text-align:center;padding:60px 20px;color:#00695C;font-weight:600}
     /* !important: deve vincere anche sullo style inline impostato da JS */
     html.sessione-probabile #login-page{display:none!important}
@@ -89,10 +92,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix6" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix7" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix6" />
+    <link rel="stylesheet" href="style.css?v=2026-fix7" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -103,7 +106,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix6"></script>
+  <script defer src="lingue.js?v=2026-fix7"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -274,6 +277,7 @@
         <span data-i18n="header_logout">Logout</span>
       </button>
     </div>
+    <div id="stato-aggiornamento" aria-live="polite"></div>
     <!-- FINE HEADER -->
 
     <nav class="tabs">
@@ -1405,7 +1409,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix6"></script>
+<script defer src="script.js?v=2026-fix7"></script>
 
 </body>
 </html>

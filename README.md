@@ -202,3 +202,9 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Con sessione ricordata resta "Caricamento…" senza lampo del login; la main compare già configurata (ruolo/tab, tema, lingua, calendario), niente cambio dopo 400ms.
 - Tema scuro e pulsanti Installa/impronta decisi prima del primo disegno; "Entra con impronta" non resta più visibile per un display:flex !important.
 - Dark mode armonizzata nella stessa fix6: palette unica verde petrolio molto scuro, superfici appena più chiare, accento MEC-ROY desaturato, rosso polveroso solo per Logout/Admin/pericolo, niente ciano acceso né legenda bianca; celle e legenda calendario scure con colori semantici morbidi. Solo colori, tema chiaro e misure invariati.
+
+## Apertura immediata senza attesa (2026-fix7)
+- Con Ricordami attivo e senza impronta, al refresh la schermata principale compare subito già configurata (ruolo/tab, tema, lingua) con profilo e ultimi dati salvati sul telefono; niente schermata "Caricamento…" di circa 2 secondi.
+- Sessione Auth e dati freschi si aggiornano in sottofondo con un piccolo indicatore "Aggiornamento…"; le letture Firestore sono in parallelo e la sostituzione è atomica: i dati freschi rimpiazzano la cache solo se tutte le letture riescono, senza doppioni né mezze collezioni.
+- Se l'aggiornamento fallisce, compare "Dati non aggiornati: controlla la connessione": i dati vecchi non sono mascherati da nuovi.
+- Sicurezza: la cache di avvio non contiene password né token FCM, vale solo per l'ultimo utente ricordato su quel telefono (max 30 giorni), viene cancellata al logout e se la sessione non risulta valida; con impronta attiva non viene mai mostrata prima dello sblocco. Primo accesso senza cache: comportamento precedente. Numeri Mancanti senza login invariato.

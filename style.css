@@ -5971,3 +5971,16 @@ body.dark-mode::before {
   color: #f2f8f5 !important;
 }
 .dark-mode .commessa-menu-box i { color: var(--dm-accent-text) !important; }
+
+
+/* 2026-fix7: indicatore discreto aggiornamento in sottofondo.
+   Fisso in basso: compare/sparisce senza spostare il layout. */
+#stato-aggiornamento {
+  display: none; position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: 14px; z-index: 9999; background: rgba(0,59,51,.92); color: #fff;
+  font-size: .78em; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.25); pointer-events: none; white-space: nowrap;
+}
+#stato-aggiornamento.errore { background: rgba(140,35,45,.94); }
+.dark-mode #stato-aggiornamento { background: rgba(46,122,105,.94); }
+.dark-mode #stato-aggiornamento.errore { background: rgba(150,70,78,.95); }
