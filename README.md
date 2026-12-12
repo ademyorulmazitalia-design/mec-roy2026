@@ -6,6 +6,14 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Login box impronta meta (2026-fix25)
+
+Nel login, il box "Attiva accesso con impronta" e circa meta
+rispetto a fix24: piu stretto, basso e centrato, ma ancora
+leggibile e toccabile. Logo doppio, Entra stretto, Numeri
+Mancanti e foto restano invariati. Cache-busting
+`?v=2026-fix25`, cache service worker `mecroy-cache-v34-fix25`.
+
 ## Login logo doppio e pulsanti compatti (2026-fix24)
 
 Nel login, logo ingrandito il doppio su telefono (156x114 px),

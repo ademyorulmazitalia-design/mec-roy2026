@@ -46,7 +46,7 @@
        non compaiono un attimo dopo facendo saltare il layout. */
     html.mostra-installa #btn-installa-login{display:flex!important;align-items:center;justify-content:center;gap:6px;background:#fff;color:#00695C;border:2px solid #00695C}
     html.mostra-impronta #btn-login-impronta{display:flex!important;align-items:center;justify-content:center;gap:6px}
-    html.mostra-attiva-impronta #label-attiva-impronta{display:flex!important;min-height:36px;background:linear-gradient(180deg,#f0faf8 0%,#dff3ee 100%);padding:5px 10px;border-radius:8px;border:1px solid #00695C;margin-top:4px;margin-bottom:0;font-size:.82em}
+    html.mostra-attiva-impronta #label-attiva-impronta{display:flex!important;align-items:center;justify-content:center;gap:4px;width:64%;min-height:24px;background:linear-gradient(180deg,#f0faf8 0%,#dff3ee 100%);padding:2px 6px;border-radius:7px;border:1px solid #00695C;margin:3px auto 0;font-size:.70em;line-height:1.1;white-space:nowrap}
     .fas{display:inline-block;width:1.25em;min-width:1.25em;text-align:center;flex:0 0 auto}
     body.caricamento-js .login-box button{opacity:.65;pointer-events:none}
     /* Tema scuro salvato: applicato subito dallo script inline sotto,
@@ -98,10 +98,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix24" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix25" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix24" />
+    <link rel="stylesheet" href="style.css?v=2026-fix25" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -112,7 +112,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix24"></script>
+  <script defer src="lingue.js?v=2026-fix25"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -229,7 +229,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix24'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix25'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1477,7 +1477,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix24"></script>
+<script defer src="script.js?v=2026-fix25"></script>
 
 </body>
 </html>
