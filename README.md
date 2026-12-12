@@ -6,6 +6,14 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Numeri Mancanti solo TXT e Solo Nuovi (2026-fix26)
+
+Nel popup cartella Numeri Mancanti sono stati rimossi i pulsanti
+"Scarica CSV" e "Copia tabella". Restano "Scarica .TXT" e
+"Solo Nuovi" affiancati, con "Condividi" e "Ho stampato"
+invariati. Cache-busting `?v=2026-fix26`, cache service worker
+`mecroy-cache-v35-fix26`.
+
 ## Login box impronta meta (2026-fix25)
 
 Nel login, il box "Attiva accesso con impronta" e circa meta
