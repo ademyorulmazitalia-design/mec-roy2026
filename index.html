@@ -46,10 +46,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix3" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix4" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix3" />
+    <link rel="stylesheet" href="style.css?v=2026-fix4" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -60,7 +60,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix3"></script>
+  <script defer src="lingue.js?v=2026-fix4"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -201,6 +201,9 @@
       </button>
       <button id="btn-attiva-notifiche" onclick="chiediPermessoNotifiche(true)" class="btn-installa-mini btn-notifiche-mini" style="display:none;">
         <i class="fas fa-bell"></i> <span data-i18n="notifiche_attiva">Attiva notifiche</span>
+      </button>
+      <button id="btn-diagnostica-notifiche" onclick="mostraDiagnosticaNotifiche()" class="btn-installa-mini" style="display:none;">
+        <i class="fas fa-stethoscope"></i> <span data-i18n="notifiche_diagnostica">Diagnostica</span>
       </button>
             <button onclick="logout()" class="btn-logout">
         <i class="fas fa-sign-out-alt"></i> 
@@ -795,6 +798,23 @@
   </div>
 </div>
 
+<!-- ===== MODALE DIAGNOSTICA NOTIFICHE (admin) ===== -->
+<div id="modal-diagnostica-notifiche" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2><i class="fas fa-bell"></i> <span data-i18n="notifiche_diagnostica_titolo">Diagnostica notifiche</span></h2>
+      <span class="modal-close" onclick="chiudiDiagnosticaNotifiche()">&times;</span>
+    </div>
+    <div class="modal-body">
+      <div id="diagnostica-notifiche-body" style="font-size:.9em;line-height:1.55;word-break:break-word;">…</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <button class="btn-installa-mini btn-notifiche-mini" onclick="chiediPermessoNotifiche(true)"><span data-i18n="notifiche_riprova">Riprova notifiche</span></button>
+        <button class="btn-installa-mini" onclick="provaNotificaLocale()"><span data-i18n="notifiche_prova_locale">Prova notifica su questo telefono</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== MODALE CAMBIA PASSWORD ===== -->
 <div id="modal-password" class="modal">
   <div class="modal-content" style="max-width:400px;">
@@ -1321,7 +1341,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix3"></script>
+<script defer src="script.js?v=2026-fix4"></script>
 
 </body>
 </html>

@@ -189,3 +189,9 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Timeout su ogni passo dell'attivazione notifiche (permesso, caricamento messaging, registrazione service worker FCM, getToken, salvataggio token) con scadenza totale ~18s: mai più pulsante fermo su "Attivazione..." (in PWA Chrome può nascondere il prompt permesso e la promise non si risolveva).
 - Messaggio chiaro col passo bloccato e pulsante "Riprova notifiche" sempre cliccabile; cache messaging azzerata dopo un timeout così il riprova riparte da capo.
 - Pulsante visibile finché permesso concesso E token salvato (flag locale): se il token fallisce si può riprovare.
+
+## Diagnostica notifiche (2026-fix4)
+- Pulsante admin "Diagnostica" accanto ad "Attiva notifiche": mostra versione app, telefono (Android/iPhone), app installata o browser, permesso, token salvato sì/no (mai il token intero), service worker registrati con scope/stato e ultimo errore con passo e codice esatto.
+- Ogni fallimento di attivazione viene salvato sul telefono e mostrato con passo/codice/messaggio; pulsante "Prova notifica su questo telefono" (notifica locale) per distinguere permesso/SW da FCM/Cloud Function.
+- getToken aspetta che il service worker FCM sia attivo; salvataggio token con fallback creazione profilo in merge se il documento manca (permission-denied resta visibile: controllare campo password residuo/username nel profilo).
+- Controllo aggiornamenti service worker cache all'avvio con avviso "nuova versione, tocca per ricaricare".

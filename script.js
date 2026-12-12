@@ -5702,6 +5702,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
+const APP_VERSION = '2026-fix4';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -5719,6 +5720,44 @@ function mostraToastNotifica(testo) {
   } catch (e) {}
 }
 
+
+
+// Ultimo errore notifiche salvato sul telefono (mai il token):
+// la diagnostica admin lo mostra con passo e codice esatto, così
+// Adem può riferirlo senza aprire la console.
+function registraUltimoErroreNotifiche(err, passo) {
+  try {
+    localStorage.setItem('mecroy_notifiche_ultimo_errore', JSON.stringify({
+      passo: (err && err.passoNotifiche) || passo || '?',
+      codice: (err && err.code) || '',
+      messaggio: String((err && err.message) || err || '').slice(0, 200),
+      quando: new Date().toISOString()
+    }));
+  } catch (e) {}
+}
+function leggiUltimoErroreNotifiche() {
+  try { return JSON.parse(localStorage.getItem('mecroy_notifiche_ultimo_errore') || 'null'); }
+  catch (e) { return null; }
+}
+function escHtmlDiag(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// getToken con SW non ancora attivo può fallire o restare appeso:
+// aspetta che la registrazione FCM sia attiva (con timeout).
+function attendiSwAttivo(reg, ms) {
+  return new Promise(resolve => {
+    if (!reg || reg.active) return resolve(true);
+    const worker = reg.installing || reg.waiting;
+    if (!worker) return resolve(false);
+    const timer = setTimeout(() => resolve(!!reg.active), ms || 8000);
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'activated' || reg.active) {
+        clearTimeout(timer); resolve(true);
+      }
+    });
+  });
+}
 
 // Timeout per passo: nessuna promise deve lasciare il pulsante su
 // "Attivazione..." per sempre (permesso silenziato da Chrome in PWA,
@@ -5754,6 +5793,7 @@ function ottieniMessaging() {
         navigator.serviceWorker.register('./firebase-messaging-sw.js', {
           scope: './firebase-cloud-messaging-push-scope'
         }), 10000, 'service-worker');
+      await attendiSwAttivo(_swMessagingReg, 8000);
     }
     const messaging = firebase.messaging();
     // App aperta in primo piano: FCM NON mostra nulla da solo,
@@ -5866,18 +5906,38 @@ async function chiediPermessoNotifiche(manuale) {
         utente.token_fcm = token;
         utente.tokens_fcm = Array.from(new Set([...(utente.tokens_fcm || []), token]));
       }
-      await conTimeoutNotifiche(utenteAggiorna(utenteCorrente.username, {
+      const datiToken = {
         token_fcm: token,
         tokens_fcm: firebase.firestore.FieldValue.arrayUnion(token),
         token_aggiornato_il: new Date().toISOString()
-      }), resto(6000), 'salvataggio');
+      };
+      await conTimeoutNotifiche((async () => {
+        try {
+          await utenteAggiorna(utenteCorrente.username, datiToken);
+        } catch (e) {
+          // Documento profilo mancante: crealo in merge. Se invece è
+          // permission-denied (regole: campo password residuo, username
+          // diverso dall'ID documento, ruolo non valido) l'errore deve
+          // restare visibile in diagnostica con il suo codice.
+          if (e && e.code === 'not-found') {
+            await _dbFirestore().collection('utenti')
+              .doc(utenteCorrente.username)
+              .set({ username: utenteCorrente.username, ...datiToken }, { merge: true });
+          } else { throw e; }
+        }
+      })(), resto(6000), 'salvataggio');
       console.log('🎉 Token FCM salvato con successo nel database!');
     }
     riuscito = true;
-    try { localStorage.setItem('mecroy_notifiche_attive', 'true'); } catch (e) {}
+    try {
+      localStorage.setItem('mecroy_notifiche_attive', 'true');
+      localStorage.setItem('mecroy_notifiche_token_il', new Date().toISOString());
+      localStorage.removeItem('mecroy_notifiche_ultimo_errore');
+    } catch (e) {}
     avvisa('notifiche_attive');
   } catch (err) {
     console.error('❌ Errore FCM:', err);
+    registraUltimoErroreNotifiche(err);
     // Se un passo è rimasto appeso, azzera la cache: il prossimo
     // tocco riparte da capo invece di riusare la promise bloccata.
     if (err && err.timeoutNotifiche) _messagingPromise = null;
@@ -5890,9 +5950,11 @@ async function chiediPermessoNotifiche(manuale) {
           : 'notifiche_errore';
       let testo = t(chiave);
       if (chiave === 'notifiche_timeout_passo' && passo) testo += ' (' + passo + ')';
-      const codice = err && err.code ? ' (' + err.code + ')' : '';
+      const dettaglio = ' [passo: ' + (passo || '?')
+        + (err && err.code ? ', codice: ' + err.code : '')
+        + (err && err.message ? ', ' + String(err.message).slice(0, 120) : '') + ']';
       mostraToastNotifica(testo);
-      alert(testo + codice);
+      alert(testo + dettaglio);
     }
   } finally {
     if (btn) {
@@ -5917,6 +5979,87 @@ function aggiornaPulsanteNotifiche() {
   try { tokenOk = localStorage.getItem('mecroy_notifiche_attive') === 'true'; } catch (e) {}
   const attive = ('Notification' in window) && Notification.permission === 'granted' && tokenOk;
   btn.style.setProperty('display', attive ? 'none' : '', 'important');
+  const btnDiag = document.getElementById('btn-diagnostica-notifiche');
+  if (btnDiag) {
+    const admin = !!(typeof utenteCorrente !== 'undefined' && utenteCorrente
+      && utenteCorrente.ruolo === 'admin');
+    btnDiag.style.setProperty('display', admin ? '' : 'none', 'important');
+  }
+}
+function chiudiDiagnosticaNotifiche() {
+  const m = document.getElementById('modal-diagnostica-notifiche');
+  if (m) m.classList.remove('active');
+}
+// Pannello admin: stato reale su QUESTO telefono, senza token intero.
+async function mostraDiagnosticaNotifiche() {
+  const modal = document.getElementById('modal-diagnostica-notifiche');
+  const body = document.getElementById('diagnostica-notifiche-body');
+  if (!modal || !body) return;
+  modal.classList.add('active');
+  body.textContent = '…';
+  const righe = [];
+  const riga = (k, v) => righe.push('<div><strong>' + escHtmlDiag(k) + ':</strong> ' + escHtmlDiag(v) + '</div>');
+  riga('Versione app', APP_VERSION);
+  riga('Telefono', dispositivoIOS() ? 'iPhone/iPad' : (/Android/i.test(navigator.userAgent) ? 'Android' : 'Altro'));
+  riga('Apertura', appInStandalone() ? 'App installata (Home)' : 'Browser');
+  riga('Permesso notifiche', ('Notification' in window) ? Notification.permission : 'Notification non disponibile');
+  riga('Utente', (typeof utenteCorrente !== 'undefined' && utenteCorrente) ? utenteCorrente.username : '-');
+  let tokenProfilo = false;
+  try {
+    const u = (typeof dati !== 'undefined' && dati.utenti || [])
+      .find(x => utenteCorrente && x.username === utenteCorrente.username);
+    tokenProfilo = !!(u && (u.token_fcm || (Array.isArray(u.tokens_fcm) && u.tokens_fcm.length)));
+  } catch (e) {}
+  let flagToken = false, tokenIl = '';
+  try {
+    flagToken = localStorage.getItem('mecroy_notifiche_attive') === 'true';
+    tokenIl = localStorage.getItem('mecroy_notifiche_token_il') || '';
+  } catch (e) {}
+  riga('Token salvato (profilo)', tokenProfilo ? 'sì' : 'no');
+  riga('Token salvato (questo telefono)', flagToken ? ('sì' + (tokenIl ? ' il ' + tokenIl : '')) : 'no');
+  if ('serviceWorker' in navigator) {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      if (!regs.length) riga('Service worker', 'nessuno registrato');
+      regs.forEach(reg => {
+        const stato = reg.active ? 'attivo' : (reg.installing ? 'installazione' : (reg.waiting ? 'in attesa' : 'senza worker'));
+        riga('Service worker', stato + ' — ' + reg.scope);
+      });
+    } catch (e) { riga('Service worker', 'errore lettura: ' + (e && e.message || e)); }
+  } else {
+    riga('Service worker', 'non supportato');
+  }
+  const ult = leggiUltimoErroreNotifiche();
+  riga('Ultimo errore', ult
+    ? (ult.quando + ' — passo ' + ult.passo
+       + (ult.codice ? ', codice ' + ult.codice : '')
+       + (ult.messaggio ? ', ' + ult.messaggio : ''))
+    : 'nessuno');
+  body.innerHTML = righe.join('');
+}
+// Prova locale: distingue permesso/SW del telefono da FCM/Cloud Function.
+async function provaNotificaLocale() {
+  try {
+    if (!('Notification' in window)) { alert(t('notifiche_non_supportate')); return; }
+    if (Notification.permission !== 'granted') { alert(t('notifiche_bloccate')); return; }
+    let reg = _swMessagingReg;
+    if (!reg && 'serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      reg = regs.find(r => r.active) || regs[0] || null;
+    }
+    const opzioni = { body: 'Prova MEC-ROY ' + APP_VERSION, icon: 'images/logo-192.png', badge: 'images/logo-192.png', data: { url: './index.html' } };
+    if (reg && reg.showNotification) {
+      await reg.showNotification('MEC-ROY — prova', opzioni);
+    } else {
+      new Notification('MEC-ROY — prova', opzioni);
+    }
+    alert(t('notifiche_prova_ok'));
+  } catch (err) {
+    registraUltimoErroreNotifiche(err, 'prova-locale');
+    alert(t('notifiche_errore') + ' [prova-locale'
+      + (err && err.code ? ', codice: ' + err.code : '')
+      + (err && err.message ? ', ' + String(err.message).slice(0, 120) : '') + ']');
+  }
 }
 async function ascoltaRinnovoToken() {
   if (!utenteCorrente) return;
@@ -6046,7 +6189,20 @@ document.addEventListener('visibilitychange', () => {
 // l'installazione e l'app non funziona offline.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js').catch(err => console.warn('SW cache:', err));
+    navigator.serviceWorker.register('./service-worker.js').then(reg => {
+      if (reg.update) reg.update().catch(() => {});
+      reg.addEventListener('updatefound', () => {
+        const nuovo = reg.installing;
+        if (!nuovo) return;
+        nuovo.addEventListener('statechange', () => {
+          if (nuovo.state === 'installed' && navigator.serviceWorker.controller) {
+            mostraToastNotifica(t('notifiche_nuova_versione'));
+            const toast = document.getElementById('toast-notifica');
+            if (toast) toast.onclick = () => location.reload();
+          }
+        });
+      });
+    }).catch(err => console.warn('SW cache:', err));
     aggiornaPulsantiInstalla();
     aggiornaPulsanteNotifiche();
   });
