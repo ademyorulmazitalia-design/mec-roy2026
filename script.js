@@ -830,6 +830,7 @@ function aggiornaUIDopoRealtimeInterna() {
   const id = panelAttivo.id;
 
   if (id === 'panel-richieste' && utenteCorrente.ruolo === 'admin') caricaRichiesteAdmin();
+  if (id === 'panel-registra') caricaRegistrazioniOggi();
   if (id === 'panel-richiedi') caricaRichiesteDipendente();
   if (id === 'panel-dipendenti' && utenteCorrente.ruolo === 'admin') caricaListaDipendenti();
   if (id === 'panel-commesse' && utenteCorrente.ruolo === 'admin') caricaListaCommesse();
@@ -2311,20 +2312,29 @@ function renderCodaOffline() {
   if (!box) return;
   if (!utenteCorrente || utenteCorrente.ruolo === 'admin') { box.style.display = 'none'; box.innerHTML = ''; return; }
   const lista = codaOfflineUtente(utenteCorrente.username);
+  // Le righe di oggi e il recupero si vedono già evidenziati nelle
+  // liste sotto (Registrazioni di oggi / Le Mie Richieste): qui
+  // resta il riepilogo con Riprova e il dettaglio solo per le
+  // registrazioni di altri giorni, per non duplicare le righe.
+  if (typeof caricaRegistrazioniOggi === 'function') caricaRegistrazioniOggi();
+  if (typeof caricaRichiesteDipendente === 'function') caricaRichiesteDipendente();
   if (!lista.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
   const esc = typeof nmEscapaHtml === 'function' ? nmEscapaHtml : (x => String(x == null ? '' : x));
+  const oggi = dataISO(new Date());
+  const dettaglio = lista.filter(item => item.tipo !== 'recupero'
+    && dataISO((item.payload || {}).data) !== oggi);
   box.style.display = 'block';
   box.innerHTML =
     '<div class="coda-offline-head"><span>📴 ' + esc(t('coda_titolo').replace('{n}', lista.length)) + '</span>' +
     '<button type="button" class="btn-primary" onclick="flushCodaOffline(true)">' + esc(t('coda_riprova')) + '</button></div>' +
-    lista.map(item => {
+    dettaglio.map(item => {
       const p = item.payload || {};
       const commessa = dati.commesse.find(c => String(c.id) === String(p.commessa_id));
       const nome = commessa ? nomeCommessaDisplay(commessa) : '';
-      const etichetta = item.tipo === 'recupero' ? t('coda_recupero') : t('coda_registrazione');
-      return '<div class="coda-offline-item"><div><strong>' + esc(etichetta) + '</strong> ' +
+      return '<div class="coda-offline-item"><div><strong>' + esc(t('coda_registrazione')) + '</strong> ' +
         esc(dataISO(p.data)) + ' ' + esc(p.ora_inizio || '') + '–' + esc(p.ora_fine || '') +
-        (nome ? '<small>' + esc(nome) + '</small>' : '') + '</div>' +
+        (nome ? '<small>' + esc(nome) + '</small>' : '') +
+        '<span class="badge-coda-attesa">📴 ' + esc(t('coda_badge_attesa')) + '</span></div>' +
         '<button type="button" class="coda-offline-del" aria-label="' + esc(t('coda_cancella')) +
         '" onclick="cancellaDaCodaOffline(\'' + esc(item.client_id) + '\')">🗑️</button></div>';
     }).join('');
@@ -2413,10 +2423,10 @@ async function flushCodaOffline(manuale) {
     _flushCodaInCorso = false;
     renderCodaOffline();
   }
+  if (typeof caricaRegistrazioniOggi === 'function') caricaRegistrazioniOggi();
+  if (typeof caricaRichiesteDipendente === 'function') caricaRichiesteDipendente();
   if (inviate) {
     mostraAvviso(t('coda_inviata'));
-    if (typeof caricaRegistrazioniOggi === 'function') caricaRegistrazioniOggi();
-    if (typeof caricaRichiesteDipendente === 'function') caricaRichiesteDipendente();
     if (typeof aggiornaBadgeRichieste === 'function') aggiornaBadgeRichieste();
   }
   if (giaPresenti) mostraAvviso(t('coda_gia_presente'));
@@ -2758,41 +2768,66 @@ async function inviaTriggerRichiesta(richiesta) {
 // ============================================
 function caricaRichiesteDipendente() {
   const div = document.getElementById('lista-richieste-dipendente');
-  if (!div) return;
-  const richieste = dati.richieste.filter(r => r.utente_id === utenteCorrente.username);
-  if (richieste.length === 0) {
+  if (!div || !utenteCorrente) return;
+  const richieste = (dati.richieste || []).filter(r =>
+    chiaveUtente(r.utente_id || r.username || '') === chiaveUtente(utenteCorrente.username));
+  // Recupero Ore ancora in coda offline: visibile qui, evidenziato
+  // giallo, finché non viene inviato in rete. Se è già arrivato sul
+  // server (stesso id) non si duplica.
+  const idServer = new Set(richieste.map(r => String(r.id)));
+  const inCoda = codaOfflineUtente(utenteCorrente.username)
+    .filter(item => item.tipo === 'recupero' && !idServer.has(String(item.client_id)));
+  if (richieste.length === 0 && inCoda.length === 0) {
     div.innerHTML = '<p class="text-muted">' + t('rich_mie') + ': 0</p>';
     return;
   }
+  const esc = typeof nmEscapaHtml === 'function' ? nmEscapaHtml : (x => String(x == null ? '' : x));
   const emoji = { ferie: '🏖️', permesso: '📋', malattia: '🤒', recupero_ore: '⏰' };
   const statoMap = { pending: '⏳ In attesa', approvata: '✅ APPROVATA', rifiutata: '❌ RIFIUTATA', annullata: '⛔ ANNULLATA' };
   const statoColor = { pending: '#ffc107', approvata: '#28a745', rifiutata: '#dc3545', annullata: '#999' };
 
   let html = '<div class="table-wrapper"><table><thead><tr>';
-  html += `<th>${t('rich_tipo')}</th><th>${t('mod_data')}</th><th>${t('rich_note')}</th><th>Stato</th><th></th>`;
+  html += `<th>${t('rich_tipo')}</th><th>${t('mod_data')}</th><th>${t('rich_note')}</th><th>${esc(t('reg_stato'))}</th><th></th>`;
   html += '</tr></thead><tbody>';
+
+  inCoda.forEach(item => {
+    const p = item.payload || {};
+    const commessa = (dati.commesse || []).find(c => String(c.id) === String(p.commessa_id));
+    const nome = commessa ? nomeCommessaDisplay(commessa) : '';
+    html += '<tr class="riga-coda-offline">';
+    html += '<td>⏰ ' + esc(t('coda_recupero')) + '</td>';
+    html += '<td>' + esc(dataISO(p.data)) + ' (' + esc(p.ora_inizio || '') + ' - ' + esc(p.ora_fine || '') + ')' +
+      (nome ? '<br><small>' + esc(nome) + '</small>' : '') + '</td>';
+    html += '<td>' + esc(p.descrizione_lavoro || p.descrizione || '-') + '</td>';
+    html += '<td><span class="badge-coda-attesa">📴 ' + esc(t('coda_badge_attesa')) + '</span>' +
+      '<button type="button" class="btn-primary btn-piccolo btn-coda-riprova" onclick="flushCodaOffline(true)">' +
+      esc(t('coda_riprova')) + '</button></td>';
+    html += '<td><button type="button" class="coda-offline-del" aria-label="' + esc(t('coda_cancella')) +
+      '" onclick="cancellaDaCodaOffline(\'' + esc(item.client_id) + '\')">🗑️</button></td>';
+    html += '</tr>';
+  });
 
   richieste.forEach(r => {
     const colore = statoColor[r.stato] || '#666';
     let periodo = '';
     if (r.tipo === 'recupero_ore') {
-      periodo = r.data + ' (' + r.ora_inizio + ' - ' + r.ora_fine + ')';
+      periodo = dataISO(r.data) + ' (' + (r.ora_inizio || '') + ' - ' + (r.ora_fine || '') + ')';
     } else {
-      periodo = r.data_inizio + ' → ' + r.data_fine;
+      periodo = dataISO(r.data_inizio) + ' → ' + dataISO(r.data_fine);
     }
     if (r.tipo === 'malattia' && r.protocollo) {
-      periodo += '<br><small style="color:#00695C;">📄 Protocollo: <strong>' + r.protocollo + '</strong></small>';
+      periodo += '<br><small style="color:#00695C;">📄 Protocollo: <strong>' + esc(r.protocollo) + '</strong></small>';
     }
     html += '<tr>';
-    html += '<td>' + (emoji[r.tipo] || '📌') + ' ' + r.tipo.replace('_', ' ') + '</td>';
+    html += '<td>' + (emoji[r.tipo] || '📌') + ' ' + esc(String(r.tipo || '').replace('_', ' ')) + '</td>';
     html += '<td>' + periodo + '</td>';
-    html += '<td>' + (r.tipo === 'recupero_ore' ? r.descrizione_lavoro || '-' : (r.note || '-')) + '</td>';
-    html += '<td style="font-weight:bold;color:' + colore + ';">' + (statoMap[r.stato] || r.stato) + (r.motivo_rifiuto ? '<br><small>' + nmEscapaHtml(r.motivo_rifiuto) + '</small>' : '') + '</td>';
-    html += '<td>' + (r.stato === 'pending' ? '<button class="btn-danger btn-piccolo" onclick="cancellaMiaRichiesta(\'' + r.id + '\')">' + t('rich_cancella') + '</button>' : '') + '</td>';
+    html += '<td>' + esc(r.tipo === 'recupero_ore' ? (r.descrizione_lavoro || '-') : (r.note || '-')) + '</td>';
+    html += '<td style="font-weight:bold;color:' + colore + ';">' + esc(statoMap[r.stato] || r.stato || '') + (r.motivo_rifiuto ? '<br><small>' + esc(r.motivo_rifiuto) + '</small>' : '') + '</td>';
+    html += '<td>' + (r.stato === 'pending' ? '<button class="btn-danger btn-piccolo" onclick="cancellaMiaRichiesta(\'' + esc(r.id) + '\')">' + t('rich_cancella') + '</button>' : '') + '</td>';
     html += '</tr>';
   });
   html += '</tbody></table></div>';
-  div.innerHTML = html;
+  if (div.innerHTML !== html) div.innerHTML = html;
 }
 
 function caricaRichiesteAdmin() {
@@ -6621,7 +6656,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix10';
+const APP_VERSION = '2026-fix14';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -7560,67 +7595,69 @@ document.addEventListener('click', function (e) {
 console.log('✅ script.js — COMPLETO (versione corretta) caricato');
 
 function caricaRegistrazioniOggi() {
-  if (utenteCorrente?.ruolo === 'admin') return;
-
+  if (!utenteCorrente || utenteCorrente.ruolo === 'admin') return;
   const divLista = document.getElementById('lista-registrazioni-oggi');
   const divContenuto = document.getElementById('contenuto-registrazioni-oggi');
   if (!divLista || !divContenuto) return;
+  const esc = typeof nmEscapaHtml === 'function' ? nmEscapaHtml : (x => String(x == null ? '' : x));
+  const oggi = dataISO(new Date());
 
-  // Svuota la tabella prima di ridisegnarla
-  divContenuto.innerHTML = ''; 
-  divLista.style.display = 'none'; 
-
-  const oggi = new Date().toISOString().split('T')[0];
-
-  // Filtriamo per utente, data e tipo
-  let regsOggi = dati.registrazioni.filter(r => 
-    r.utente_id === utenteCorrente.username && 
-    r.data === oggi && 
-    r.tipo === 'lavoro'
-  );
-
-  // ⭐ FIX DEFINITIVO ANTI-DOPPIONE: 
-  // Creiamo una "firma" unica basata su orario, commessa e descrizione.
-  // Se due record hanno la stessa firma, ne mostriamo solo uno.
-  const regsUniche = [];
-  const firmeViste = new Set();
-  
-  regsOggi.forEach(r => {
-    const firma = `${r.ora_inizio}|${r.ora_fine}|${r.commessa_id}|${r.descrizione}`;
-    
-    if (!firmeViste.has(firma)) {
-      firmeViste.add(firma);
-      regsUniche.push(r);
-    }
+  // Salvate sul server (dati freschi o cache) + ancora in coda
+  // offline sul telefono, insieme e ordinate per orario. La coda
+  // è evidenziata gialla: il dipendente capisce subito che non è
+  // ancora salvata in rete. Stesso id sul server = già inviata,
+  // niente doppione.
+  const server = (dati.registrazioni || []).filter(r =>
+    registrazioneDiDipendente(r, utenteCorrente) &&
+    dataISO(r.data) === oggi &&
+    tipoRegistrazione(r) === 'lavoro');
+  const idServer = new Set(server.map(r => String(r.id)));
+  const firme = new Set();
+  const righe = [];
+  server.forEach(r => {
+    const firma = [r.ora_inizio, r.ora_fine, r.commessa_id, r.descrizione].join('|');
+    if (firme.has(firma)) return;
+    firme.add(firma);
+    righe.push({ r, inCoda: false, clientId: '' });
   });
+  codaOfflineUtente(utenteCorrente.username)
+    .filter(item => item.tipo !== 'recupero'
+      && dataISO((item.payload || {}).data) === oggi
+      && !idServer.has(String(item.client_id)))
+    .forEach(item => righe.push({ r: item.payload || {}, inCoda: true, clientId: item.client_id }));
 
-  // Se non ci sono registrazioni, nascondi la sezione
-  if (regsUniche.length === 0) {
+  if (!righe.length) {
+    if (divContenuto.innerHTML) divContenuto.innerHTML = '';
     divLista.style.display = 'none';
     return;
   }
-
-  // Ordina per ora di inizio
-  regsUniche.sort((a, b) => (a.ora_inizio || '').localeCompare(b.ora_inizio || ''));
+  righe.sort((a, b) => String(a.r.ora_inizio || '').localeCompare(String(b.r.ora_inizio || ''))
+    || String(a.r.ora_fine || '').localeCompare(String(b.r.ora_fine || '')));
 
   let html = '<div class="table-wrapper" style="margin-top:0; border:none; box-shadow:none;"><table>';
-  html += '<thead><tr><th>Ore</th><th>Commessa</th><th>Descrizione</th></tr></thead><tbody>';
-
-  regsUniche.forEach(r => {
-    const commessa = dati.commesse.find(c => c.id === r.commessa_id);
-    const nomeCommessa = commessa ? commessa.nome : 'N/A';
+  html += '<thead><tr><th>' + esc(t('reg_ore')) + '</th><th>' + esc(t('reg_commessa').replace(' *', '')) +
+    '</th><th>' + esc(t('reg_desc').replace(' *', '')) + '</th><th>' + esc(t('reg_stato')) + '</th></tr></thead><tbody>';
+  righe.forEach(({ r, inCoda, clientId }) => {
+    const commessa = (dati.commesse || []).find(c => String(c.id) === String(r.commessa_id));
+    const nomeCommessa = commessa ? nomeCommessaDisplay(commessa) : 'N/A';
     const isStr = r.straordinario ? ' ⭐' : '';
-    
-    html += `<tr>
-      <td style="white-space:nowrap;"><strong>${r.ora_inizio} - ${r.ora_fine}</strong>${isStr}</td>
-      <td>${nomeCommessa}</td>
-      <td style="font-size:0.9em; color:#555;">${r.descrizione || '-'}</td>
-    </tr>`;
+    const stato = inCoda
+      ? '<span class="badge-coda-attesa">📴 ' + esc(t('coda_badge_attesa')) + '</span>' +
+        '<button type="button" class="btn-primary btn-piccolo btn-coda-riprova" onclick="flushCodaOffline(true)">' +
+        esc(t('coda_riprova')) + '</button>' +
+        '<button type="button" class="coda-offline-del" aria-label="' + esc(t('coda_cancella')) +
+        '" onclick="cancellaDaCodaOffline(\'' + esc(clientId) + '\')">🗑️</button>'
+      : '<span class="badge-salvata">' + esc(t('coda_badge_salvata')) + '</span>';
+    html += '<tr' + (inCoda ? ' class="riga-coda-offline"' : '') + '>' +
+      '<td style="white-space:nowrap;"><strong>' + esc(r.ora_inizio || '') + ' - ' + esc(r.ora_fine || '') + '</strong>' + isStr + '</td>' +
+      '<td>' + esc(nomeCommessa) + '</td>' +
+      '<td class="reg-oggi-desc">' + esc(r.descrizione || '-') + '</td>' +
+      '<td class="reg-oggi-stato">' + stato + '</td></tr>';
   });
-
   html += '</tbody></table></div>';
-  
-  divContenuto.innerHTML = html;
+  // Niente ridisegno se identico: la riga gialla diventa verde
+  // senza tremolio e senza doppioni quando l'invio riesce.
+  if (divContenuto.innerHTML !== html) divContenuto.innerHTML = html;
   divLista.style.display = 'block';
 }
 

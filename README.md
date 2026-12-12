@@ -6,6 +6,18 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Coda offline evidenziata (2026-fix14)
+
+In Registra Ore, "Registrazioni di oggi" mostra insieme le ore
+salvate sul server (badge verde "Salvata") e quelle ancora in coda
+offline sul telefono, evidenziate giallo/arancio con badge
+"In attesa di rete — non ancora salvata", Riprova ora e cancella
+dalla coda. Quando l'invio riesce la riga diventa salvata senza
+doppioni. Anche il Recupero Ore in coda è evidenziato in
+"Le Mie Richieste". Pannello coda ridotto a riepilogo per non
+duplicare le righe. Cache-busting `?v=2026-fix14`, cache service
+worker `mecroy-cache-v23-fix14`.
+
 ## Coda offline registrazioni (2026-fix13)
 
 Se Registra Ore o Recupero Ore non hanno rete, la registrazione viene

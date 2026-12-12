@@ -6078,3 +6078,18 @@ body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
 .dark-mode .coda-offline{background:#2d2a1c;color:#f4d98c;border-color:#77652f}
 .dark-mode .coda-offline-item{border-top-color:rgba(255,255,255,.14)}
 .dark-mode .coda-offline-del{background:#3a2321;color:#ffb4ab;border-color:#7a3a35}
+
+/* Coda evidenziata nelle liste dipendente (2026-fix14) */
+.riga-coda-offline td{background:#fff3d6!important;color:#5f4300;border-top:1px solid #f0c36d;border-bottom:1px solid #f0c36d}
+.riga-coda-offline td:first-child{border-left:4px solid #e8a33d}
+.badge-coda-attesa{display:inline-block;margin:2px 0;padding:3px 8px;border:1px solid #e8a33d;border-radius:999px;background:#fff8e6;color:#7a5200;font-size:.78em;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.badge-salvata{display:inline-block;padding:3px 8px;border:1px solid #a5d6a7;border-radius:999px;background:#e8f5e9;color:#1b5e20;font-size:.78em;font-weight:700;white-space:nowrap}
+.btn-coda-riprova{display:block;margin-top:5px;min-height:32px;padding:5px 10px}
+.reg-oggi-desc{font-size:.9em;color:#455a54;overflow-wrap:anywhere}
+.reg-oggi-stato{min-width:118px}
+.dark-mode .riga-coda-offline td{background:#2d2a1c!important;color:#f4d98c;border-top-color:#77652f;border-bottom-color:#77652f}
+.dark-mode .riga-coda-offline td:first-child{border-left-color:#d9a441}
+.dark-mode .badge-coda-attesa{background:#3a331d;border-color:#a8842f;color:#ffe1a1}
+.dark-mode .badge-salvata{background:#1d352c;border-color:#2e6b4f;color:#b9e4c9}
+.dark-mode .reg-oggi-desc{color:#b9cdc7}
+@media (max-width:480px){.reg-oggi-stato{min-width:104px}.badge-coda-attesa{font-size:.72em}}
