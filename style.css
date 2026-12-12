@@ -5309,3 +5309,8 @@ td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 
 .toast-notifica{position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;background:#003B33;color:#fff;border-radius:12px;padding:11px 13px;font-size:.88em;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;pointer-events:none;transform:translateY(8px);transition:.25s}
 .toast-notifica.visibile{opacity:1;pointer-events:auto;transform:none}
 .login-box button.btn-installa-app{background:#fff;color:#00695C;border:2px solid #00695C;font-size:.92em;padding:8px}
+/* 2026-fix1: il pulsante Installa deve sparire davvero quando l'app
+   è già installata (prima un display:flex !important sui pulsanti
+   login lo teneva sempre visibile). */
+.login-box button.btn-installa-app{display:flex;align-items:center;justify-content:center;gap:6px}
+#btn-installa-login[style*="display: none"],#btn-installa-header[style*="display: none"],#btn-attiva-notifiche[style*="display: none"]{display:none !important}

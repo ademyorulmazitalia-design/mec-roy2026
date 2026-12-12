@@ -977,7 +977,11 @@ async function login() {
 
     // "Ricordami" (o impronta attiva) -> sessione persistente sul
     // dispositivo; altrimenti sessione solo per questa scheda.
-    await impostaPersistenzaAuth(ricordami || attivaImpronta);
+    // Deve avvenire PRIMA del signIn; se fallisce non bloccare il
+    // login (la persistenza di default di Firebase è comunque LOCAL).
+    try {
+      await impostaPersistenzaAuth(ricordami || attivaImpronta);
+    } catch (e) { console.warn('⚠️ setPersistence:', e); }
 
     let credenziale = null;
     let erroreAuth = null;
@@ -4101,6 +4105,11 @@ function apriNumeriMancanti() {
       btnLogout.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
       btnLogout.onclick = logout;
       document.querySelectorAll('.tab').forEach(t => t.style.display = 'none');
+      // Se c'è una sessione ricordata, entra senza password invece di
+      // restare fermi sulla schermata di login.
+      if (auth && auth.currentUser && !utenteCorrente) {
+        ripristinaSessioneAuth(auth.currentUser);
+      }
     };
   }
   nmMostraSchermataCommesse();
@@ -5719,68 +5728,119 @@ function ottieniMessaging() {
   return _messagingPromise;
 }
 
+// Ogni esito deve dare un messaggio chiaro: mai silenzio al tocco.
+// Il permesso va chiesto SUBITO nel gesto dell'utente (click), prima
+// di qualsiasi await/lazy-load, altrimenti iOS/Chrome lo ignorano.
+// Senza gesto (chiamata automatica dopo il login) prepariamo il token
+// solo se il permesso è già stato concesso.
 async function chiediPermessoNotifiche(manuale) {
-  aggiornaPulsanteNotifiche();
-  if (!utenteCorrente || !utenteCorrente.username) return;
-  if (!('Notification' in window)) { if (manuale) alert(t('notifiche_bloccate')); return; }
-  if (Notification.permission === 'denied') { if (manuale) alert(t('notifiche_bloccate')); aggiornaPulsanteNotifiche(); return; }
+  const btn = document.getElementById('btn-attiva-notifiche');
+  const avvisa = (chiave) => {
+    if (!manuale) return;
+    mostraToastNotifica(t(chiave));
+    alert(t(chiave));
+  };
+  const fine = () => {
+    if (btn) { btn.disabled = false; }
+    aggiornaPulsanteNotifiche();
+  };
 
-  // 1. Chiedi il permesso all'utente
-  if (Notification.permission === 'default') {
-    const permesso = await Notification.requestPermission();
-    if (permesso !== 'granted') return;
+  if (!utenteCorrente || !utenteCorrente.username) {
+    avvisa('notifiche_errore');
+    return;
+  }
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    // iPhone in Safari (non installata): Notification non esiste.
+    avvisa(dispositivoIOS() && !appInStandalone()
+      ? 'notifiche_ios_installa' : 'notifiche_non_supportate');
+    fine();
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    avvisa('notifiche_bloccate');
+    fine();
+    return;
+  }
+  if (!manuale && Notification.permission !== 'granted') {
+    // Niente prompt automatico senza gesto: resta il pulsante.
+    aggiornaPulsanteNotifiche();
+    return;
   }
 
+  if (btn && manuale) {
+    btn.disabled = true;
+    const span = btn.querySelector('span');
+    if (span) span.textContent = t('notifiche_attivazione');
+  }
   try {
-    // 2. Carica Messaging e registra il suo service worker (lazy)
-    const messaging = await ottieniMessaging();
-    if (!messaging) { if (manuale) alert(t('notifiche_bloccate')); return; }
-    // Registrazione FCM esplicita (scope dedicato), NON
-    // navigator.serviceWorker.ready che può restituire il SW cache.
-    const swReg = _swMessagingReg;
-    console.log('✅ Service Worker FCM pronto, scope:', swReg && swReg.scope);
+    // 1. Permesso: prima cosa, nel gesto del click. Compatibile con
+    //    la vecchia forma a callback (Safari) che non ritorna Promise.
+    if (Notification.permission === 'default') {
+      const permesso = await new Promise(resolve => {
+        let risolto = false;
+        const done = p => { if (!risolto) { risolto = true; resolve(p); } };
+        try {
+          const r = Notification.requestPermission(done);
+          if (r && typeof r.then === 'function') r.then(done).catch(() => done(Notification.permission));
+        } catch (e) { done(Notification.permission); }
+      });
+      if (permesso === 'denied') { avvisa('notifiche_bloccate'); return; }
+      if (permesso !== 'granted') { avvisa('notifiche_permesso_negato'); return; }
+    }
 
-    // 3. ORA chiedi il token, passando la registrazione esplicita
+    // 2. Messaging + service worker dedicato (lazy, dopo il permesso)
+    const messaging = await ottieniMessaging();
+    if (!messaging) {
+      avvisa(dispositivoIOS() && !appInStandalone()
+        ? 'notifiche_ios_installa' : 'notifiche_non_supportate');
+      return;
+    }
+    const swReg = _swMessagingReg;
     const token = await messaging.getToken({
       vapidKey: VAPID_KEY,
       serviceWorkerRegistration: swReg
     });
+    if (!token) { avvisa('notifiche_errore'); return; }
 
-    if (!token) {
-      console.warn('⚠️ Nessun token ricevuto da Firebase.');
-      return;
-    }
-
+    // 3. Salva il token (anche se l'utente non è ancora in dati.utenti)
     const utente = dati.utenti.find(u => u.username === utenteCorrente.username);
-    if (!utente) return;
-    const giaNoto = utente.token_fcm === token && Array.isArray(utente.tokens_fcm) && utente.tokens_fcm.includes(token);
+    const giaNoto = utente && utente.token_fcm === token
+      && Array.isArray(utente.tokens_fcm) && utente.tokens_fcm.includes(token);
     if (!giaNoto) {
-      // token_fcm = ultimo dispositivo (compatibilità Cloud Function);
-      // tokens_fcm = tutti i dispositivi, così telefono e tablet
-      // non si rubano il token a vicenda.
-      utente.token_fcm = token;
-      utente.tokens_fcm = Array.from(new Set([...(utente.tokens_fcm || []), token]));
-      await utenteAggiorna(utente.username, {
+      if (utente) {
+        utente.token_fcm = token;
+        utente.tokens_fcm = Array.from(new Set([...(utente.tokens_fcm || []), token]));
+      }
+      await utenteAggiorna(utenteCorrente.username, {
         token_fcm: token,
         tokens_fcm: firebase.firestore.FieldValue.arrayUnion(token),
         token_aggiornato_il: new Date().toISOString()
       });
       console.log('🎉 Token FCM salvato con successo nel database!');
     }
-    aggiornaPulsanteNotifiche();
-    if (manuale) alert(t('notifiche_attive'));
-
+    avvisa('notifiche_attive');
   } catch (err) {
     console.error('❌ Errore FCM:', err);
-    if (manuale) alert(t('notifiche_bloccate'));
+    if (manuale) {
+      const codice = err && err.code ? ' (' + err.code + ')' : '';
+      mostraToastNotifica(t('notifiche_errore'));
+      alert(t('notifiche_errore') + codice);
+    }
+  } finally {
+    if (btn) {
+      const span = btn.querySelector('span');
+      if (span) span.textContent = t('notifiche_attiva');
+    }
+    fine();
   }
-  aggiornaPulsanteNotifiche();
 }
 function aggiornaPulsanteNotifiche() {
   const btn = document.getElementById('btn-attiva-notifiche');
   if (!btn) return;
-  const supportate = 'Notification' in window;
-  btn.style.display = (supportate && Notification.permission !== 'granted') ? '' : 'none';
+  // Visibile finché le notifiche non sono attive: anche se non
+  // supportate, il tocco spiega perché (es. iPhone senza installazione).
+  const attive = ('Notification' in window) && Notification.permission === 'granted';
+  btn.style.setProperty('display', attive ? 'none' : '', 'important');
 }
 async function ascoltaRinnovoToken() {
   if (!utenteCorrente) return;
@@ -5796,37 +5856,116 @@ async function ascoltaRinnovoToken() {
 // INSTALLA APP (PWA) + SERVICE WORKER CACHE
 // ============================================
 let _promptInstalla = null;
+const FLAG_APP_INSTALLATA = 'mecroy_app_installata';
+// true solo se stiamo girando DENTRO l'app installata (standalone),
+// non nel browser. Su iOS navigator.standalone, su Android/Chrome
+// display-mode standalone/fullscreen.
+function appInStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: fullscreen)').matches
+    || window.navigator.standalone === true;
+}
 function appGiaInstallata() {
-  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (appInStandalone()) {
+    try { localStorage.setItem(FLAG_APP_INSTALLATA, 'true'); } catch (e) {}
+    return true;
+  }
+  try { return localStorage.getItem(FLAG_APP_INSTALLATA) === 'true'; }
+  catch (e) { return false; }
+}
+// Chrome può dirci se la PWA è già installata anche dal browser.
+async function controllaAppInstallata() {
+  if (appInStandalone()) { aggiornaPulsantiInstalla(); return; }
+  if (navigator.getInstalledRelatedApps) {
+    try {
+      const apps = await navigator.getInstalledRelatedApps();
+      if (apps && apps.length > 0) {
+        try { localStorage.setItem(FLAG_APP_INSTALLATA, 'true'); } catch (e) {}
+      }
+    } catch (e) { /* non supportato: si usa il flag locale */ }
+  }
+  aggiornaPulsantiInstalla();
 }
 function dispositivoIOS() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 function aggiornaPulsantiInstalla() {
-  const mostra = !appGiaInstallata() && (!!_promptInstalla || dispositivoIOS());
+  // Nascosto se già installata/standalone. Visibile altrimenti anche
+  // senza prompt pronto: il tocco dà istruzioni, mai silenzio.
+  const mostra = !appGiaInstallata();
   ['btn-installa-login', 'btn-installa-header'].forEach(id => {
     const b = document.getElementById(id);
-    if (b) b.style.display = mostra ? '' : 'none';
+    // !important: un CSS sui pulsanti login forzava display:flex e
+    // il pulsante restava visibile anche con app già installata.
+    if (b) b.style.setProperty('display', mostra ? 'flex' : 'none', 'important');
   });
 }
 async function installaApp() {
-  if (_promptInstalla) {
-    _promptInstalla.prompt();
-    try { await _promptInstalla.userChoice; } catch (e) {}
-    _promptInstalla = null;
+  if (appGiaInstallata()) {
     aggiornaPulsantiInstalla();
-  } else if (dispositivoIOS()) {
-    const box = document.getElementById('installa-ios-istruzioni');
-    if (box) { box.style.display = box.style.display === 'none' ? 'block' : 'none'; }
-    else alert(t('installa_ios'));
+    alert(t('installa_gia'));
+    return;
   }
+  if (_promptInstalla) {
+    const prompt = _promptInstalla;
+    _promptInstalla = null; // un prompt si usa una volta sola
+    try {
+      await prompt.prompt();
+      const scelta = await prompt.userChoice;
+      if (scelta && scelta.outcome === 'accepted') {
+        try { localStorage.setItem(FLAG_APP_INSTALLATA, 'true'); } catch (e) {}
+        aggiornaPulsantiInstalla();
+        alert(t('installa_fatta'));
+        return;
+      }
+      alert(t('installa_istruzioni'));
+    } catch (e) {
+      // Prompt scaduto/consumato o app già installata da browser.
+      console.warn('⚠️ Prompt installazione:', e);
+      alert(t('installa_istruzioni'));
+    }
+    aggiornaPulsantiInstalla();
+    return;
+  }
+  if (dispositivoIOS()) {
+    // Istruzioni sempre visibili: il box nel login non si vede
+    // dall'header interno, quindi alert (e box se siamo al login).
+    const box = document.getElementById('installa-ios-istruzioni');
+    const loginVisibile = document.getElementById('login-page')
+      && document.getElementById('login-page').style.display !== 'none';
+    if (box && loginVisibile) box.style.display = 'block';
+    alert(t('installa_ios'));
+    return;
+  }
+  alert(t('installa_istruzioni'));
 }
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   _promptInstalla = e;
+  // Se il browser propone l'installazione, l'app non è (più)
+  // installata: il flag locale era vecchio (disinstallata).
+  try { localStorage.removeItem(FLAG_APP_INSTALLATA); } catch (err) {}
   aggiornaPulsantiInstalla();
 });
-window.addEventListener('appinstalled', () => { _promptInstalla = null; aggiornaPulsantiInstalla(); });
+window.addEventListener('appinstalled', () => {
+  _promptInstalla = null;
+  try { localStorage.setItem(FLAG_APP_INSTALLATA, 'true'); } catch (e) {}
+  aggiornaPulsantiInstalla();
+});
+// Se l'app viene aperta in standalone, il pulsante sparisce subito.
+['(display-mode: standalone)', '(display-mode: fullscreen)'].forEach(q => {
+  try {
+    const mq = window.matchMedia(q);
+    if (mq.addEventListener) mq.addEventListener('change', aggiornaPulsantiInstalla);
+  } catch (e) {}
+});
+document.addEventListener('DOMContentLoaded', () => {
+  aggiornaPulsantiInstalla();
+  controllaAppInstallata();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) aggiornaPulsantiInstalla();
+});
 // Il SW cache va registrato sempre: senza, Chrome non propone
 // l'installazione e l'app non funziona offline.
 if ('serviceWorker' in navigator) {
@@ -5946,6 +6085,11 @@ function gestisciUscitaUI() {
 }
 
 async function logout() {
+  // Con "Ricordami" attivo il Logout cancella la sessione salvata:
+  // al rientro serve la password. Molti lo toccano pensando di
+  // "chiudere" l'app: avvisiamo, così chiudono senza uscire.
+  if (localStorage.getItem('ricordami_attivo') === 'true'
+      && !confirm(t('logout_conferma_ricordami'))) return;
   try { if (auth) await auth.signOut(); } catch (e) { console.warn('⚠️ Logout Auth:', e); }
   gestisciUscitaUI();
 }
@@ -5954,20 +6098,29 @@ async function logout() {
 // attiva l'impronta per questo utente, l'ingresso automatico resta
 // bloccato finché l'impronta (o la password) non viene verificata:
 // l'impronta sblocca la sessione Auth già presente, non la sostituisce.
-async function ripristinaSessioneAuth(user) {
-  if (_loginInCorso || _entrataInCorso || utenteCorrente) return;
+let _ripristinoInCorso = false;
+async function ripristinaSessioneAuth(user, tentativo = 0) {
+  if (_loginInCorso || _entrataInCorso || _ripristinoInCorso || utenteCorrente) return;
   if (_nmApertoSenzaLogin) return; // l'utente sta usando Numeri Mancanti
+  _ripristinoInCorso = true;
   try {
     const hint = user.displayName
       || localStorage.getItem('ricordami_username')
       || leggiSessione();
     const profilo = await leggiProfiloPerAuth(user, hint);
     if (!profilo) {
-      console.warn('⚠️ Profilo Firestore non trovato per account Auth');
-      await auth.signOut().catch(() => {});
-      mostraSchermataLogin();
-      mostraErroreLogin(t('auth_errore_profilo_mancante'));
-      return;
+      // MAI signOut qui: all'avvio, con rete debole/offline, Firestore
+      // può rispondere vuoto dalla cache e il profilo sembra mancare.
+      // Sloggare distruggerebbe la sessione "Ricordami" per sempre.
+      throw Object.assign(new Error(t('auth_errore_profilo_mancante')),
+        { code: 'mecroy/profilo-non-letto' });
+    }
+    // Sessione ricordata: riafferma la persistenza LOCAL (se un
+    // vecchio login era SESSION, da ora la sessione sopravvive alla
+    // chiusura dell'app) e aggiorna username ricordato.
+    if (localStorage.getItem('ricordami_attivo') === 'true') {
+      try { await impostaPersistenzaAuth(true); } catch (e) { /* sessione comunque valida */ }
+      salvaRicordami(profilo.username, true);
     }
     const bioUser = localStorage.getItem('bio_last_user');
     if (!_bioVerificato && bioUser === profilo.username
@@ -5978,19 +6131,35 @@ async function ripristinaSessioneAuth(user) {
       return;
     }
     const profiloPulito = await sincronizzaProfiloAuth(profilo, user);
-    await entraInApp(profiloPulito, { benvenuto: false });
+    const entrato = await entraInApp(profiloPulito, { benvenuto: false });
+    if (!entrato && !utenteCorrente) throw new Error(t('auth_errore_rete'));
   } catch (err) {
     console.error('❌ Ripristino sessione fallito:', err);
+    if (tentativo < 3 && auth && auth.currentUser && !utenteCorrente) {
+      // Errore transitorio (rete/profilo): riprova senza chiedere la
+      // password. La sessione resta salvata sul dispositivo.
+      _ripristinoInCorso = false;
+      setTimeout(() => ripristinaSessioneAuth(user, tentativo + 1),
+        1500 * (tentativo + 1));
+      return;
+    }
     mostraSchermataLogin();
     mostraErroreLogin(messaggioErroreAuth(err));
+  } finally {
+    _ripristinoInCorso = false;
   }
 }
 
 let _authListenerAttivo = false;
-function inizializzaAutenticazione() {
+async function inizializzaAutenticazione() {
   if (!auth) { mostraSchermataLogin(); return; }
   if (_authListenerAttivo) return;
   _authListenerAttivo = true;
+  // Se "Ricordami" è attivo, la persistenza deve essere LOCAL prima
+  // ancora di leggere la sessione salvata.
+  if (localStorage.getItem('ricordami_attivo') === 'true') {
+    try { await impostaPersistenzaAuth(true); } catch (e) { /* prosegui */ }
+  }
   auth.onAuthStateChanged(user => {
     if (user) {
       ripristinaSessioneAuth(user);
@@ -6002,6 +6171,12 @@ function inizializzaAutenticazione() {
     setTimeout(() => {
       if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
     }, 300);
+  });
+  // Se il ripristino era fallito per la rete, riprova quando torna.
+  window.addEventListener('online', () => {
+    if (auth.currentUser && !utenteCorrente && !_nmApertoSenzaLogin) {
+      ripristinaSessioneAuth(auth.currentUser);
+    }
   });
 }
 

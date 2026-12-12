@@ -179,3 +179,8 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Service worker cache registrato sempre (serve per installazione/offline).
 - FCM: service worker messaging con scope dedicato (prima condivideva lo scope con quello cache e le push a app chiusa arrivavano a intermittenza), token salvato in `token_fcm` + `tokens_fcm` (più dispositivi), notifiche mostrate anche ad app aperta (onMessage + avviso in-app), pulsante "Attiva notifiche" se il permesso manca.
 - Le push restano inviate dalle Cloud Function esistenti tramite `richieste_trigger` / `notifiche_manuali_trigger` (trigger richieste saltati nel weekend).
+
+## Ricordami, notifiche e installa (2026-fix1)
+- "Ricordami": persistenza LOCAL riaffermata all'avvio e al ripristino; il ripristino sessione non fa più signOut su profilo non letto/errori transitori (rete debole all'avvio distruggeva la sessione ricordata), riprova fino a 3 volte e al ritorno della rete; ritorno da Numeri Mancanti al login ritenta il ripristino. Logout con Ricordami attivo chiede conferma (chiudere l'app senza Logout rientra senza password).
+- "Attiva notifiche": permesso chiesto subito nel click (niente prompt automatico senza gesto dopo il login), feedback chiaro a ogni esito (attive/bloccate/permesso negato/non supportate/iPhone da installare/errore con codice), pulsante con stato di attesa.
+- "Installa app": nascosto se app già installata/standalone (display-mode, navigator.standalone, getInstalledRelatedApps, flag locale; beforeinstallprompt azzera il flag se disinstallata); tocco senza prompt disponibile mostra istruzioni, mai silenzio.

@@ -9,6 +9,13 @@
   "theme_color": "#00695C",
   "scope": "./",
   "lang": "it",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://ademyorulmazitalia-design.github.io/mec-roy2026/manifest.json"
+    }
+  ],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "images/logo-192.png",
