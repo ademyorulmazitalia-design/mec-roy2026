@@ -46,10 +46,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-compact1" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix1" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-compact1" />
+    <link rel="stylesheet" href="style.css?v=2026-fix1" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -60,7 +60,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-compact1"></script>
+  <script defer src="lingue.js?v=2026-fix1"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -503,7 +503,7 @@
         <div class="form-row">
           <div class="form-group">
             <label><i class="fas fa-calendar-alt"></i> <span data-i18n="cal_mese">Mese</span></label>
-            <select id="cal-mese">
+            <select id="cal-mese" onchange="this.dataset.impostato='1';caricaCalendario()">
               <option value="1" data-i18n="mese_1">Gennaio</option>
               <option value="2" data-i18n="mese_2">Febbraio</option>
               <option value="3" data-i18n="mese_3">Marzo</option>
@@ -520,11 +520,11 @@
           </div>
           <div class="form-group">
             <label><i class="fas fa-calendar-alt"></i> <span data-i18n="cal_anno">Anno</span></label>
-            <input type="number" id="cal-anno" />
+            <input type="number" id="cal-anno" onchange="caricaCalendario()" />
           </div>
           <div class="form-group" id="cal-filtro-dipendente" style="display:none;">
             <label><i class="fas fa-user"></i> <span data-i18n="cal_dipendente">Dipendente</span></label>
-            <select id="cal-dipendente">
+            <select id="cal-dipendente" onchange="caricaCalendario()">
               <option value="" data-i18n="cal_tutti">-- Tutti --</option>
             </select>
           </div>
@@ -1304,7 +1304,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-compact1"></script>
+<script defer src="script.js?v=2026-fix1"></script>
 
 </body>
 </html>

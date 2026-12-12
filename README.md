@@ -161,3 +161,8 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Desktop quasi invariato; supporto RTL per l'arabo.
 - Cache-busting `?v=2026-compact1`, cache service worker
   `mecroy-cache-v6-compact`.
+
+## Correzione calendario e grafica piccola (2026-fix1)
+- Calendario: match registrazioni/dipendente robusto a maiuscole, spazi, accenti e formati data diversi; le ore con `richiesta_id` non vengono più escluse se sono le uniche del giorno (deduplicati solo i doppioni veri); eventuali registrazioni legacy in `dati/main` vengono unite a quelle in collezione; totale mese coerente con le celle.
+- `salvaDati` non cancella più gli array legacy di registrazioni/richieste/notifiche (backup), solo quello utenti con le vecchie password.
+- Grafica mobile più piccola, vicino all'originale; colonna nome dipendente fissa nel calendario, apertura sulla settimana corrente, filtri che aggiornano subito.

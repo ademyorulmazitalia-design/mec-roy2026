@@ -4929,3 +4929,83 @@ td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 
   .btn-password, .btn-darkmode, .btn-notifica { width: 34px !important; height: 34px !important; min-width: 34px; }
   .select-lingua { max-width: 58px; }
 }
+
+/* ============================================================
+   PICCOLO COME PRIMA (2026-fix1)
+   Feedback utente: la grafica compatta era comunque troppo
+   grande rispetto all'originale. Misure mobile riportate
+   vicino a quelle storiche, mantenendo anti-overflow.
+   ============================================================ */
+.cal-tabella-scroll { -webkit-overflow-scrolling: touch; }
+.cal-tabella th.cal-nome-sticky, .cal-tabella td.cal-nome-sticky {
+  position: sticky; left: 0; z-index: 2;
+  box-shadow: 2px 0 4px rgba(0,0,0,0.12);
+  overflow-wrap: anywhere;
+}
+.cal-tabella th.cal-nome-sticky { z-index: 3; }
+
+@media (max-width: 768px) {
+  body { padding: 4px; }
+  .container { padding: 8px; }
+  .logo-small-img { max-height: 24px !important; }
+  .user-badge { padding: 2px 6px !important; font-size: 0.72em !important; }
+  .btn-password, .btn-darkmode, .btn-notifica {
+    width: 29px !important; height: 29px !important; min-width: 29px; min-height: 29px;
+    font-size: 0.85em !important;
+  }
+  .select-lingua { height: 29px; min-height: 29px; font-size: 14px; padding: 2px 16px 2px 5px; max-width: 56px; }
+  #select-azienda { height: 30px; min-height: 30px; font-size: 14px !important; padding: 2px 6px; }
+  .btn-logout { min-height: 28px !important; padding: 3px 10px !important; font-size: 0.78em !important; }
+  .tabs { gap: 4px !important; padding-bottom: 6px !important; margin-bottom: 8px; }
+  .tab, .dropdown-btn { min-height: 30px !important; padding: 4px 2px !important; font-size: 0.74em !important; }
+  .dropdown-item { min-height: 32px; padding: 6px 10px !important; font-size: 0.82em !important; }
+  .panel h2 { font-size: 1.02em !important; }
+  .subtitle { font-size: 0.8em !important; margin-bottom: 8px; }
+  .form-card { padding: 9px !important; }
+  .form-group { margin-bottom: 8px; }
+  .form-group label { font-size: 0.8em !important; margin-bottom: 3px; }
+  .form-group input, .form-group select, .form-group textarea,
+  .filtro-group input, .filtro-group select, .edit-input {
+    padding: 5px 8px !important; font-size: 15px !important;
+    min-height: 34px !important; line-height: 1.2 !important;
+  }
+  .form-group textarea { min-height: 52px !important; }
+  input.smart-time { font-size: 1em; min-height: 36px; }
+  .btn-primary, .btn-secondary, .btn-info, .btn-danger, .btn-warning,
+  .btn-success, .btn-approva, .btn-rifiuta, .btn-stampato,
+  .btn-azioni-richiesta, .btn-foto-dip {
+    min-height: 31px; padding: 5px 10px !important; font-size: 0.82em !important;
+  }
+  .btn-lg { min-height: 36px !important; padding: 7px 12px !important; font-size: 0.88em !important; }
+  .btn-piccolo { min-height: 28px !important; padding: 4px 8px !important; font-size: 0.78em !important; }
+  .ricordami-label { font-size: 0.82em; min-height: 30px; }
+  .login-header, .logo-container { margin-bottom: 10px !important; }
+  .logo-img { width: min(92px, 40vw); max-width: 92px; max-height: 70px; }
+  .azienda-nome { font-size: 1.15em; }
+  .login-box input { padding: 8px 10px !important; font-size: 15px !important; min-height: 38px; margin-bottom: 8px; }
+  #login-page .login-box button:not(.btn-numeri-mancanti):not(.btn-usa-password):not(.btn-impronta-login-small),
+  #login-page .btn-impronta-login-small { min-height: 38px !important; padding: 7px 12px !important; font-size: 0.92em !important; }
+  .btn-numeri-mancanti, .btn-usa-password { min-height: 38px; padding: 7px !important; font-size: 0.88em !important; }
+  .table-wrapper table { font-size: 0.76em !important; }
+  th, td { padding: 4px 5px !important; font-size: 0.76em; }
+  td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip {
+    min-width: 29px; min-height: 29px; padding: 4px !important;
+  }
+  .calendario-giorno { min-height: 32px !important; font-size: 0.7em !important; }
+  .cal-vista-selector { padding: 7px !important; }
+  .vista-radio { min-height: 32px; padding: 6px !important; font-size: 0.82em !important; }
+  .nm-commessa-header { padding: 8px !important; min-height: 44px; }
+  .nm-cartella { padding: 9px 3px !important; min-height: 68px !important; }
+  .nm-btn-cancella-commessa { flex-basis: 32px; width: 32px; min-width: 32px; }
+  .btn-condividi-commessa { min-height: 34px; font-size: 0.82em !important; }
+  .nm-btn-azione, .nm-btn-duplica { width: 31px !important; height: 31px !important; }
+  .modal-header h2 { font-size: 0.98em !important; }
+  .modal-close { width: 31px; height: 31px; }
+}
+@media (max-width: 400px) {
+  .tab, .dropdown-btn { min-height: 29px !important; font-size: 0.72em !important; }
+  .nm-cartella { min-height: 62px !important; }
+}
+@media (max-width: 768px) {
+  .form-row > button { align-self: flex-end; }
+}

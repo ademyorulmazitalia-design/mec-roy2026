@@ -374,6 +374,101 @@ function profiloDaDocumento(doc) {
 }
 
 // ============================================
+// MATCH ROBUSTO REGISTRAZIONI <-> DIPENDENTE
+// Le registrazioni storiche possono avere utente_id con
+// maiuscole/spazi/accenti diversi dallo username del profilo,
+// oppure data in formati diversi (ISO con ora, DD/MM/YYYY,
+// Timestamp Firestore). Il calendario non deve segnare
+// "Assente" per un semplice mismatch di formato.
+// ============================================
+function chiaveUtente(valore) {
+  return normalizzaUsername(valore == null ? '' : String(valore));
+}
+function registrazioneDiDipendente(r, dip) {
+  if (!r || !dip) return false;
+  const chiaviDip = [dip.username, dip.id, dip.authUid]
+    .map(chiaveUtente).filter(Boolean);
+  const chiaviReg = [r.utente_id, r.username, r.utente, r.dipendente_id, r.authUid]
+    .map(chiaveUtente).filter(Boolean);
+  return chiaviReg.some(k => chiaviDip.includes(k));
+}
+function dataISO(valore) {
+  if (!valore) return '';
+  if (typeof valore.toDate === 'function') valore = valore.toDate();
+  if (valore instanceof Date) {
+    return valore.getFullYear() + '-' + String(valore.getMonth()+1).padStart(2,'0') + '-' + String(valore.getDate()).padStart(2,'0');
+  }
+  if (typeof valore === 'object' && typeof valore.seconds === 'number') {
+    return dataISO(new Date(valore.seconds * 1000));
+  }
+  const t = String(valore).trim();
+  let m = t.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (m) return m[1] + '-' + m[2].padStart(2,'0') + '-' + m[3].padStart(2,'0');
+  m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (m) return m[3] + '-' + m[2].padStart(2,'0') + '-' + m[1].padStart(2,'0');
+  return t;
+}
+function tipoRegistrazione(r) {
+  return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
+}
+function oreRegistrazione(r) {
+  if (r && typeof r.ore === 'number' && r.ore > 0) return r.ore;
+  if (r && r.ora_inizio && r.ora_fine) {
+    const a = String(r.ora_inizio).split(':').map(Number);
+    const b = String(r.ora_fine).split(':').map(Number);
+    const ore = ((b[0]*60+(b[1]||0)) - (a[0]*60+(a[1]||0))) / 60;
+    return ore > 0 ? ore : 0;
+  }
+  return 0;
+}
+// Registrazioni per il calendario: niente esclusione cieca di
+// quelle con richiesta_id (possono essere le uniche ore del
+// giorno); si deduplicano solo i doppioni veri stesso
+// dipendente/giorno/tipo/orari, preferendo quella senza
+// richiesta_id.
+function registrazioniPerCalendario() {
+  const viste = new Map();
+  (dati.registrazioni || []).forEach(r => {
+    const chiave = [
+      chiaveUtente(r.utente_id || r.username || r.utente || r.dipendente_id || ''),
+      dataISO(r.data), tipoRegistrazione(r),
+      r.ora_inizio || '', r.ora_fine || ''
+    ].join('|');
+    const esistente = viste.get(chiave);
+    if (!esistente || (esistente.richiesta_id && !r.richiesta_id)) viste.set(chiave, r);
+  });
+  return Array.from(viste.values());
+}
+function richiestaDiDipendente(r, dip) {
+  return registrazioneDiDipendente(r, dip);
+}
+// Unisce eventuali array legacy di dati/main (backup pre-
+// migrazione) con le collezioni, senza doppioni per id:
+// se alcune ore esistono solo lì, tornano visibili.
+function unisciLegacy(mainData) {
+  if (!mainData) return;
+  const unisci = (destinazione, legacy) => {
+    if (!Array.isArray(legacy)) return;
+    const ids = new Set(destinazione.map(x => String(x && x.id)));
+    legacy.forEach(x => {
+      if (x && !ids.has(String(x.id))) { destinazione.push(x); ids.add(String(x.id)); }
+    });
+  };
+  unisci(dati.registrazioni, mainData.registrazioni);
+  unisci(dati.richieste, mainData.richieste);
+  unisci(dati.notifiche, mainData.notifiche);
+  if (Array.isArray(mainData.utenti)) {
+    const usernames = new Set(dati.utenti.map(u => chiaveUtente(u.username)));
+    mainData.utenti.forEach(u => {
+      if (u && u.username && !usernames.has(chiaveUtente(u.username))) {
+        dati.utenti.push(profiloSenzaPassword(u));
+        usernames.add(chiaveUtente(u.username));
+      }
+    });
+  }
+}
+
+// ============================================
 // CARICAMENTO / SALVATAGGIO DATI
 // ============================================
 
@@ -439,6 +534,7 @@ async function caricaDati() {
     richSnap.forEach(d => dati.richieste.push(d.data()));
     notSnap.forEach(d => dati.notifiche.push(d.data()));
     utSnap.forEach(d => dati.utenti.push(profiloDaDocumento(d)));
+    unisciLegacy(mainData);
   } catch (e) {
     console.warn('⚠️ Errore lettura sottocollezioni:', e);
   }
@@ -466,11 +562,11 @@ async function salvaDati() {
     // Se la vecchia migrazione è già stata fatta, rimuovi gli array
     // legacy da dati/main: contenevano anche le vecchie password.
     if (_migrazioneDatiFatta) {
-      const cancella = firebase.firestore.FieldValue.delete();
-      daSalvare.utenti = cancella;
-      daSalvare.registrazioni = cancella;
-      daSalvare.richieste = cancella;
-      daSalvare.notifiche = cancella;
+      // Solo l'array utenti legacy va rimosso (conteneva le
+      // vecchie password). Registrazioni/richieste/notifiche
+      // legacy restano come backup: cancellarle potrebbe
+      // distruggere ore presenti solo lì.
+      daSalvare.utenti = firebase.firestore.FieldValue.delete();
     }
     await _dbFirestore().collection('dati').doc('main').set(daSalvare, { merge: true });
     try {
@@ -502,6 +598,7 @@ function attivaAscoltoRealtime() {
     const remoto = snap.data();
     dati.aziende = remoto.aziende || dati.aziende || [];
     dati.commesse = remoto.commesse || dati.commesse || [];
+    unisciLegacy(remoto);
     if (utenteCorrente) aggiornaUIDopoRealtime();
   });
 
@@ -1201,8 +1298,13 @@ function showTab(tab) {
     const adesso = new Date();
     const meseSelect = document.getElementById('cal-mese');
     const annoInput = document.getElementById('cal-anno');
-    if (meseSelect) meseSelect.value = adesso.getMonth() + 1;
-    if (annoInput) annoInput.value = adesso.getFullYear();
+    // Imposta mese/anno correnti solo la prima volta: se
+    // l'utente ha scelto un altro mese, non resettarlo.
+    if (meseSelect && !meseSelect.dataset.impostato) {
+      meseSelect.value = adesso.getMonth() + 1;
+      meseSelect.dataset.impostato = '1';
+    }
+    if (annoInput && !annoInput.value) annoInput.value = adesso.getFullYear();
     caricaCalendario();
   }
 }
@@ -2333,16 +2435,16 @@ function esportaOreMese() {
       let simbolo = '';
       let oreGiorno = 0;
       if (registrazioni.length > 0) {
-        const haFerie = registrazioni.some(r => r.tipo === 'ferie');
-        const haPermesso = registrazioni.some(r => r.tipo === 'permesso');
-        const haMalattia = registrazioni.some(r => r.tipo === 'malattia');
-        const haLavoro = registrazioni.some(r => r.tipo === 'lavoro');
+        const haFerie = registrazioni.some(r => tipoRegistrazione(r) === 'ferie');
+        const haPermesso = registrazioni.some(r => tipoRegistrazione(r) === 'permesso');
+        const haMalattia = registrazioni.some(r => tipoRegistrazione(r) === 'malattia');
+        const haLavoro = registrazioni.some(r => tipoRegistrazione(r) === 'lavoro');
         if (haFerie) simbolo = 'F';
         else if (haPermesso) simbolo = 'P';
         else if (haMalattia) simbolo = 'M';
         else if (haLavoro) {
           registrazioni.forEach(r => {
-            if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+            if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
               oreGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -2354,12 +2456,12 @@ function esportaOreMese() {
         if (isWeekend) simbolo = '/';
         else {
           const haRichiestaApprovata = dati.richieste.some(r =>
-            r.utente_id === dip.username && r.stato === 'approvata' &&
+            richiestaDiDipendente(r, dip) && r.stato === 'approvata' &&
             r.data_inizio <= data && r.data_fine >= data
           );
           if (haRichiestaApprovata) {
             const richiesta = dati.richieste.find(r =>
-              r.utente_id === dip.username && r.stato === 'approvata' &&
+              richiestaDiDipendente(r, dip) && r.stato === 'approvata' &&
               r.data_inizio <= data && r.data_fine >= data
             );
             if (richiesta) {
@@ -3051,8 +3153,8 @@ function caricaCalendario() {
     return;
   }
 
-  html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.85em;"><thead><tr>';
-  html += `<th rowspan="2" style="padding:8px;border:1px solid #ddd;background:#00695C;color:white;min-width:120px;vertical-align:middle;">${t('cal_dipendente')}</th>`;
+  html += '<div class="cal-tabella-scroll" style="overflow-x:auto;"><table class="cal-tabella" style="width:100%;border-collapse:collapse;font-size:0.8em;"><thead><tr>';
+  html += `<th rowspan="2" class="cal-nome-sticky" style="padding:5px;border:1px solid #ddd;background:#00695C;color:white;min-width:92px;max-width:110px;vertical-align:middle;">${t('cal_dipendente')}</th>`;
   
   const giorniSett = tGiorniSettimana();
   
@@ -3060,7 +3162,7 @@ function caricaCalendario() {
   for (let g = 1; g <= giorniMese; g++) {
     const gs = new Date(anno, mese - 1, g).getDay();
     const wk = gs === 0 || gs === 6;
-    html += `<th style="padding:4px;border:1px solid #ddd;text-align:center;background:${wk ? '#f5f5f5' : 'white'};min-width:35px;font-size:0.85em;font-weight:bold;color:#00695C;">${g}</th>`;
+    html += `<th style="padding:4px;border:1px solid #ddd;text-align:center;background:${wk ? '#f5f5f5' : 'white'};min-width:31px;font-size:0.8em;font-weight:bold;color:#00695C;">${g}</th>`;
   }
   
   // ⭐ 2. INTESTAZIONE TOTALE (MESSA ALLA FINE)
@@ -3072,14 +3174,14 @@ function caricaCalendario() {
   for (let g = 1; g <= giorniMese; g++) {
     const gs = new Date(anno, mese - 1, g).getDay();
     const wk = gs === 0 || gs === 6;
-    html += `<th style="padding:4px;border:1px solid #ddd;text-align:center;background:${wk ? '#f5f5f5' : 'white'};min-width:35px;font-size:0.7em;font-weight:normal;color:#888;">${giorniSett[gs]}</th>`;
+    html += `<th style="padding:4px;border:1px solid #ddd;text-align:center;background:${wk ? '#f5f5f5' : 'white'};min-width:31px;font-size:0.65em;font-weight:normal;color:#888;">${giorniSett[gs]}</th>`;
   }
   html += '</tr></thead><tbody>';
 
-  const registrazioniPulite = dati.registrazioni.filter(r => !(r.richiesta_id && r.tipo === 'lavoro'));
+  const registrazioniPulite = registrazioniPerCalendario();
 
   dipendentiDaMostrare.forEach(dip => {
-    html += `<tr><td style="padding:6px 10px;border:1px solid #ddd;font-weight:600;background:#f8f9fa;"><strong>${dip.nome} ${dip.cognome}</strong></td>`;
+    html += `<tr><td class="cal-nome-sticky" style="padding:4px 6px;border:1px solid #ddd;font-weight:600;background:#f8f9fa;"><strong>${dip.nome} ${dip.cognome}</strong></td>`;
     let totaleOre = 0;
 
     // 4. CELLE DEI GIORNI
@@ -3087,24 +3189,24 @@ function caricaCalendario() {
       const data = `${anno}-${String(mese).padStart(2, '0')}-${String(g).padStart(2, '0')}`;
       const gs = new Date(anno, mese - 1, g).getDay();
       const wk = gs === 0 || gs === 6;
-      const registrazioni = registrazioniPulite.filter(r => r.utente_id === dip.username && r.data === data);
+      const registrazioni = registrazioniPulite.filter(r => registrazioneDiDipendente(r, dip) && dataISO(r.data) === data);
 
       let cella = '';
       let bg = 'white';
 
       if (registrazioni.length > 0) {
-        const haFerie = registrazioni.some(r => r.tipo === 'ferie');
-        const haPermesso = registrazioni.some(r => r.tipo === 'permesso');
-        const haMalattia = registrazioni.some(r => r.tipo === 'malattia');
+        const haFerie = registrazioni.some(r => tipoRegistrazione(r) === 'ferie');
+        const haPermesso = registrazioni.some(r => tipoRegistrazione(r) === 'permesso');
+        const haMalattia = registrazioni.some(r => tipoRegistrazione(r) === 'malattia');
         const haRecupero = registrazioni.some(r => r.recupero === true);
         const haStraordinario = registrazioni.some(r => r.straordinario === true);
-        const haLavoro = registrazioni.some(r => r.tipo === 'lavoro');
+        const haLavoro = registrazioni.some(r => tipoRegistrazione(r) === 'lavoro');
 
         if (haFerie) { cella = 'F'; bg = '#E3F2FD'; }
         else if (haPermesso) {
           let oreLav = 0;
           registrazioni.forEach(r => {
-            if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+            if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
               oreLav += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -3118,7 +3220,7 @@ function caricaCalendario() {
         else if (haRecupero) {
           let oreG = 0;
           registrazioni.forEach(r => {
-            if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+            if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
               oreG += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -3129,7 +3231,7 @@ function caricaCalendario() {
         else if (haLavoro) {
           let oreG = 0;
           registrazioni.forEach(r => {
-            if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+            if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
               oreG += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -3143,12 +3245,12 @@ function caricaCalendario() {
         if (wk) { cella = '/'; bg = '#f5f5f5'; }
         else {
           const haRichiestaApprovata = dati.richieste.some(r =>
-            r.utente_id === dip.username && r.stato === 'approvata' &&
+            richiestaDiDipendente(r, dip) && r.stato === 'approvata' &&
             r.data_inizio <= data && r.data_fine >= data
           );
           if (haRichiestaApprovata) {
             const richiesta = dati.richieste.find(r =>
-              r.utente_id === dip.username && r.stato === 'approvata' &&
+              richiestaDiDipendente(r, dip) && r.stato === 'approvata' &&
               r.data_inizio <= data && r.data_fine >= data
             );
             if (richiesta) {
@@ -3183,6 +3285,16 @@ function caricaCalendario() {
 
   html += '</tbody></table></div>';
   output.innerHTML = html;
+  // Apri il calendario già sulla settimana corrente.
+  requestAnimationFrame(() => {
+    const scrollBox = output.querySelector('.cal-tabella-scroll');
+    const oggi = new Date();
+    if (scrollBox && mese === oggi.getMonth() + 1 && anno === oggi.getFullYear()) {
+      const colonnaGiorno = 31;
+      const nomeLarghezza = 98;
+      scrollBox.scrollLeft = Math.max(0, nomeLarghezza + (oggi.getDate() - 4) * colonnaGiorno - scrollBox.clientWidth / 2);
+    }
+  });
 
   setTimeout(() => {
     if (output && !output.innerHTML.includes(t('cal_totale_mese'))) mostraTotaliMese();
@@ -3198,20 +3310,13 @@ function mostraTotaliMese() {
   const meseNome = t('mese_' + mese);
   let totaleGenerale = 0;
 
-  if (utenteCorrente.ruolo === 'admin') {
-    dati.registrazioni.forEach(r => {
-      if (r.tipo === 'lavoro' && r.data && r.data.startsWith(`${anno}-${String(mese).padStart(2, '0')}`)) {
-        totaleGenerale += r.ore || 0;
-      }
-    });
-  } else {
-    dati.registrazioni.forEach(r => {
-      if (r.utente_id === utenteCorrente.username && r.tipo === 'lavoro' &&
-          r.data && r.data.startsWith(`${anno}-${String(mese).padStart(2, '0')}`)) {
-        totaleGenerale += r.ore || 0;
-      }
-    });
-  }
+  const prefissoMese = `${anno}-${String(mese).padStart(2, '0')}`;
+  registrazioniPerCalendario().forEach(r => {
+    if (tipoRegistrazione(r) !== 'lavoro') return;
+    if (!dataISO(r.data).startsWith(prefissoMese)) return;
+    if (utenteCorrente.ruolo !== 'admin' && !registrazioneDiDipendente(r, utenteCorrente)) return;
+    totaleGenerale += oreRegistrazione(r);
+  });
 
   const container = document.getElementById('calendario-output');
   if (container) {
@@ -3256,7 +3361,7 @@ function caricaCalendarioDettagliato() {
 
   let html = '';
   let totaleMese = 0, registrazioniTotali = 0, giorniLavorati = 0;
-  const registrazioniPulite = dati.registrazioni.filter(r => !(r.richiesta_id && r.tipo === 'lavoro'));
+  const registrazioniPulite = registrazioniPerCalendario();
 
   dipendentiDaMostrare.forEach((dip, idxDip) => {
     let htmlDip = '';
@@ -3268,9 +3373,9 @@ function caricaCalendarioDettagliato() {
       const gs = dataObj.getDay();
       const wk = gs === 0 || gs === 6;
 
-      const registrazioni = registrazioniPulite.filter(r => r.utente_id === dip.username && r.data === data);
+      const registrazioni = registrazioniPulite.filter(r => registrazioneDiDipendente(r, dip) && dataISO(r.data) === data);
       const richiesta = dati.richieste.find(r =>
-        r.utente_id === dip.username && r.stato === 'approvata' &&
+        richiestaDiDipendente(r, dip) && r.stato === 'approvata' &&
         r.data_inizio <= data && r.data_fine >= data
       );
 
@@ -3285,7 +3390,7 @@ function caricaCalendarioDettagliato() {
       }
 
       // ✅ FIX: Mostra il permesso SOLO se non ci sono già ore registrate per quel giorno
-      const haLavoro = registrazioni.some(r => r.tipo === 'lavoro');
+      const haLavoro = registrazioni.some(r => tipoRegistrazione(r) === 'lavoro');
       
       if (richiesta && richiesta.tipo !== 'permesso' && !haLavoro) {
         const emoji = { ferie: '🏖️', permesso: '📋', malattia: '🤒', recupero_ore: '⏰' };
@@ -3299,7 +3404,7 @@ function caricaCalendarioDettagliato() {
 
       // ⭐ FIX: Se c'è un permesso/ferie/malattia ma non ci sono ore di lavoro, mostra solo la riga speciale
       const regSpeciale = registrazioni.find(r => 
-        (r.tipo === 'malattia' || r.tipo === 'ferie' || r.tipo === 'permesso')
+        ['malattia','ferie','permesso'].includes(tipoRegistrazione(r))
       );
 
       if (regSpeciale && !haLavoro) {
@@ -3338,7 +3443,7 @@ function caricaCalendarioDettagliato() {
       let totaleGiorno = 0;
       registrazioni.sort((a, b) => (a.ora_inizio || '').localeCompare(b.ora_inizio || ''));
       registrazioni.forEach(r => {
-        if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+        if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
           const [h1, m1] = r.ora_inizio.split(':').map(Number);
           const [h2, m2] = r.ora_fine.split(':').map(Number);
           totaleGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -3681,7 +3786,7 @@ function applicaFiltriDipendente() {
     }
     let totGiorno = 0;
     registrazioni.forEach(r => {
-      if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+      if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
         const [h1, m1] = r.ora_inizio.split(':').map(Number);
         const [h2, m2] = r.ora_fine.split(':').map(Number);
         totGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
@@ -3764,7 +3869,7 @@ function applicaFiltriDipendente() {
       let totGiorno = 0;
       registrazioni.sort((a, b) => (a.ora_inizio || '').localeCompare(b.ora_inizio || ''));
       registrazioni.forEach(r => {
-        if (r.tipo === 'lavoro' && r.ora_inizio && r.ora_fine) {
+        if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
           const [h1, m1] = r.ora_inizio.split(':').map(Number);
           const [h2, m2] = r.ora_fine.split(':').map(Number);
           totGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
