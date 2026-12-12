@@ -932,6 +932,8 @@ let _loginInCorso = false;
 let _entrataInCorso = false;
 let _bioVerificato = false;       // impronta già verificata in questa sessione
 let _nmApertoSenzaLogin = false;  // Numeri Mancanti aperto dalla schermata di login
+let _nmProfiloVerificato = null;  // profilo Auth verificato solo per azioni Numeri Mancanti (fix27)
+let _nmVerificaProfiloInCorso = null;
 let _risolviMigrazionePassword = null;
 
 async function verificaPasswordLegacy(profilo, password) {
@@ -5189,7 +5191,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix26',
+      creato_il: adesso.toISOString(), app: '2026-fix27',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5202,7 +5204,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix26',
+      creato_il: adesso.toISOString(), app: '2026-fix27',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5221,7 +5223,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix26',
+      creato_il: adesso.toISOString(), app: '2026-fix27',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5233,7 +5235,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix26\n` +
+    `Versione app: 2026-fix27\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -5362,9 +5364,82 @@ async function eseguiBackup() {
 // ============================================
 // NUMERI MANCANTI
 // ============================================
+
+// ── Admin ricordato in Numeri Mancanti (2026-fix27) ───────────────
+// Aprendo Numeri Mancanti dal login, il ripristino completo viene
+// saltato per non entrare nella main: prima utenteCorrente restava
+// vuoto e Condividi/Ho stampato sparivano anche all'admin ricordato.
+// Qui verifichiamo SOLO il profilo della sessione Firebase Auth gia'
+// presente (stessa lettura profilo del ripristino, impronta inclusa),
+// senza caricare dati/main e senza indebolire le regole: Numeri
+// Mancanti resta pubblico, dipendente/senza login restano senza azioni admin.
+function nmUtenteVerificato() {
+  return utenteCorrente || _nmProfiloVerificato;
+}
+function nmIsAdmin() {
+  const utente = nmUtenteVerificato();
+  return !!(utente && utente.ruolo === 'admin');
+}
+function nmAggiornaUIPermessi() {
+  nmAggiornaAzioniAdmin();
+  if (!_nmApertoSenzaLogin && !document.getElementById('panel-numeri-mancanti')?.classList.contains('active')) return;
+  const popup = document.getElementById('nm-modal-popup');
+  if (popup && popup.classList.contains('active') && Array.isArray(window._nmNumeriCorrenti)) {
+    nmRenderNumeri(window._nmNumeriCorrenti);
+  } else if (!nmCommessaCorrente) {
+    nmCaricaListaCommesse();
+  }
+}
+async function nmVerificaProfiloRicordato() {
+  if (utenteCorrente) {
+    _nmProfiloVerificato = utenteCorrente;
+    nmAggiornaAzioniAdmin();
+    return utenteCorrente;
+  }
+  if (!auth || !auth.currentUser) return null;
+  if (_nmVerificaProfiloInCorso) return _nmVerificaProfiloInCorso;
+  const user = auth.currentUser;
+  _nmVerificaProfiloInCorso = (async () => {
+    try {
+      const hint = user.displayName
+        || localStorage.getItem('ricordami_username')
+        || leggiSessione();
+      const bioHint = localStorage.getItem('bio_last_user');
+      const improntaDaVerificare = !_bioVerificato && bioHint
+        && (!hint || bioHint === hint)
+        && localStorage.getItem(BIO_STORAGE_KEY + bioHint);
+      if (improntaDaVerificare) {
+        _nmProfiloVerificato = null;
+        nmAggiornaAzioniAdmin();
+        return null;
+      }
+      const profilo = await _conRetryPermessi(() => leggiProfiloPerAuth(user, hint));
+      if (!profilo) return null;
+      const profiloPulito = await sincronizzaProfiloAuth(profilo, user);
+      if (!auth || !auth.currentUser || auth.currentUser.uid !== user.uid) return null;
+      _nmProfiloVerificato = profiloPulito;
+      nmAggiornaUIPermessi();
+      return profiloPulito;
+    } catch (e) {
+      console.warn('⚠️ Verifica profilo Numeri Mancanti:', e);
+      _nmProfiloVerificato = null;
+      nmAggiornaAzioniAdmin();
+      return null;
+    } finally {
+      _nmVerificaProfiloInCorso = null;
+    }
+  })();
+  return _nmVerificaProfiloInCorso;
+}
 function apriNumeriMancanti() {
   document.documentElement.classList.remove('sessione-probabile');
-  if (!utenteCorrente) _nmApertoSenzaLogin = true;
+  if (!utenteCorrente) {
+    _nmApertoSenzaLogin = true;
+    // Sessione ricordata: riconosci admin/dipendente senza entrare nella main.
+    nmVerificaProfiloRicordato();
+  } else {
+    _nmProfiloVerificato = utenteCorrente;
+  }
   document.getElementById('login-page').style.display = 'none';
   document.getElementById('main-page').style.display = 'block';
   document.querySelectorAll('.tab').forEach(t => t.style.display = 'none');
@@ -5442,7 +5517,7 @@ async function nmCaricaListaCommesse() {
       const dataMod = commessa.data_modifica
         ? new Date(commessa.data_modifica).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : 'N/D';
-      const isAdmin = utenteCorrente && utenteCorrente.ruolo === 'admin';
+      const isAdmin = nmIsAdmin();
       // ID e codice arrivano da Firestore (sezione pubblica): vanno
       // sempre escapati e passati via data-id, mai interpolati in
       // attributi onclick (protezione XSS).
@@ -5520,12 +5595,13 @@ async function nmSalvaNuovaCommessa() {
   }
 }
 function nmAggiornaAzioniAdmin() {
-  const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
+  const isAdmin = nmIsAdmin();
   document.querySelectorAll('.nm-solo-admin').forEach(el => { el.style.display = isAdmin ? '' : 'none'; });
 }
 function nmApriCommessa(idCommessa) {
   nmCommessaCorrente = idCommessa;
   nmAggiornaAzioniAdmin();
+  if (!utenteCorrente) nmVerificaProfiloRicordato();
   const titolo = document.getElementById('nm-commessa-corrente-titolo');
   if (titolo) titolo.textContent = idCommessa;
   nmAggiornaConteggiCartelle();
@@ -5589,6 +5665,7 @@ async function nmApriCartella(tipo) {
     document.getElementById('nm-input-numero').value = '';
   }
   nmAggiornaAzioniAdmin();
+  if (!utenteCorrente) nmVerificaProfiloRicordato();
   document.getElementById('nm-modal-popup').classList.add('active');
   await nmCaricaNumeriCartella();
   setTimeout(() => {
@@ -5637,7 +5714,7 @@ function nmRenderNumeri(numeri) {
   const div = document.getElementById('nm-lista-numeri');
   if (!div) return;
   if (numeri.length === 0) { div.innerHTML = '<p class="text-muted">Nessun numero trovato</p>'; return; }
-  const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
+  const isAdmin = nmIsAdmin();
   div.innerHTML = numeri.map(n => `
     <div class="nm-numero-item${n.stampato ? ' stampato' : ''}" data-id="${nmEscapaHtml(n.id)}">
       <span class="nm-numero-testo">${nmEscapaHtml(n.testo)}</span>
@@ -5677,7 +5754,7 @@ function nmPulisciRicerca() {
 }
 
 async function nmDuplicaNumero(idNumero) {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
@@ -5758,7 +5835,7 @@ async function nmAggiungiNumero() {
 }
 
 async function nmModificaNumero(idNumero) {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
@@ -5795,7 +5872,7 @@ async function nmModificaNumero(idNumero) {
 }
 
 async function nmCancellaNumero(idNumero) {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   if (!(await confermaInApp('Cancellare questo numero?'))) return;
   try {
@@ -5814,7 +5891,7 @@ async function nmCancellaNumero(idNumero) {
 
 // ✅ FIX #27: transazione per "ho stampato"
 async function nmHoStampato() {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   if (!(await confermaInApp('Segnare tutti i numeri di questa cartella come STAMPATI?', 'Stampati', { pericolo: false }))) return;
   try {
@@ -5833,7 +5910,7 @@ async function nmHoStampato() {
 }
 
 async function nmHoStampatoTutto() {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente) return;
   if (!(await confermaInApp('Segnare TUTTI i numeri di TUTTE le cartelle come STAMPATI?', 'Stampati', { pericolo: false }))) return;
   try {
@@ -5856,7 +5933,7 @@ async function nmHoStampatoTutto() {
 
 // PDF cartella singola / commessa (jsPDF puro)
 async function nmCondividiCartella() {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
@@ -5926,7 +6003,7 @@ async function nmCondividiCartella() {
 }
 
 async function nmCondividiTuttaCommessa() {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente) { mostraAvviso('⚠️ Nessuna commessa selezionata'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
@@ -6003,7 +6080,7 @@ async function nmCondividiTuttaCommessa() {
 }
 
 function nmRichiediCancellazione(idCommessa) {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ Non autorizzato'); return; }
+  if (!nmIsAdmin()) { mostraAvviso('❌ Non autorizzato'); return; }
   nmCommessaDaCancellare = idCommessa;
   document.getElementById('nm-admin-password').value = '';
   document.getElementById('nm-msg-admin').innerHTML = '';
@@ -6021,7 +6098,7 @@ async function nmConfermaCancellazione() {
   const msg = document.getElementById('nm-msg-admin');
 
   if (!password) { msg.innerHTML = '<div class="error">Inserisci la password</div>'; return; }
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { msg.innerHTML = '<div class="error">❌ Non sei autorizzato</div>'; return; }
+  if (!nmIsAdmin()) { msg.innerHTML = '<div class="error">❌ Non sei autorizzato</div>'; return; }
   if (!auth || !auth.currentUser) { msg.innerHTML = '<div class="error">❌ ' + t('auth_errore_rilogin') + '</div>'; return; }
 
   // Conferma identità con Firebase Authentication (niente più
@@ -6968,7 +7045,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix26';
+const APP_VERSION = '2026-fix27';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -7572,6 +7649,7 @@ function gestisciUscitaUI() {
     cancellaCacheAvvio();
     mostraStatoAggiornamento(null);
     utenteCorrente = null;
+    _nmProfiloVerificato = null;
     _sessioneConfermata = false;
     _datiFreschi = false;
     _ultimoTentativoDati = null;
@@ -7714,12 +7792,17 @@ async function inizializzaAutenticazione() {
   }
   auth.onAuthStateChanged(user => {
     if (user) {
-      ripristinaSessioneAuth(user);
+      if (_nmApertoSenzaLogin && !utenteCorrente) nmVerificaProfiloRicordato();
+      else ripristinaSessioneAuth(user);
     } else if (utenteCorrente) {
       // Sessione assente/scaduta: via cache e dati provvisori.
       gestisciUscitaUI();
     } else if (!_nmApertoSenzaLogin) {
+      _nmProfiloVerificato = null;
       mostraSchermataLogin();
+    } else {
+      _nmProfiloVerificato = null;
+      nmAggiornaUIPermessi();
     }
     setTimeout(() => {
       if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
@@ -7727,7 +7810,9 @@ async function inizializzaAutenticazione() {
   });
   // Se il ripristino era fallito per la rete, riprova quando torna.
   window.addEventListener('online', () => {
-    if (auth.currentUser && (!utenteCorrente || _avvioDaCache) && !_nmApertoSenzaLogin) {
+    if (auth.currentUser && _nmApertoSenzaLogin && !utenteCorrente) {
+      nmVerificaProfiloRicordato();
+    } else if (auth.currentUser && (!utenteCorrente || _avvioDaCache) && !_nmApertoSenzaLogin) {
       ripristinaSessioneAuth(auth.currentUser);
     }
   });

@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Condividi e Ho stampato admin ricordato (2026-fix27)
+
+Aprendo Numeri Mancanti dalla schermata di login con sessione admin
+ricordata, ora il profilo Firebase Auth viene verificato senza entrare
+nella main: Condividi, Ho stampato e azioni righe ricompaiono in tutte
+le cartelle. Numeri Mancanti resta pubblico senza login; dipendente e
+visitatore senza login restano senza azioni admin. Cache-busting
+`?v=2026-fix27`, cache service worker `mecroy-cache-v36-fix27`.
+
 ## Numeri Mancanti solo TXT e Solo Nuovi (2026-fix26)
 
 Nel popup cartella Numeri Mancanti sono stati rimossi i pulsanti
