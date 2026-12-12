@@ -93,10 +93,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix9" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix10" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix9" />
+    <link rel="stylesheet" href="style.css?v=2026-fix10" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -107,7 +107,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix9"></script>
+  <script defer src="lingue.js?v=2026-fix10"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -816,7 +816,7 @@
         <h2><i class="fas fa-folder-open"></i> <span id="nm-commessa-corrente-titolo"></span></h2>
         <p class="subtitle" data-i18n="nm_scegli_cartella">Scegli la cartella su cui lavorare</p>
 
-        <div class="nm-condividi-commessa-wrapper">
+        <div class="nm-condividi-commessa-wrapper nm-solo-admin">
           <button onclick="nmCondividiTuttaCommessa()" class="btn-info btn-condividi-commessa">
             <i class="fas fa-share-alt"></i> <span data-i18n="nm_condividi_stampa">Condividi / Stampa Commessa</span>
           </button>
@@ -1264,13 +1264,13 @@
         <button onclick="nmCopiaPerPhoenix()" class="btn-primary btn-piccolo" title="Copia i numeri in formato tabella (per incollare in Phoenix)">
           <i class="fas fa-copy"></i> Copia tabella
         </button>
-        <button onclick="nmCondividiCartella()" class="btn-info btn-piccolo">
+        <button onclick="nmCondividiCartella()" class="btn-info btn-piccolo nm-solo-admin">
           <i class="fas fa-share-alt"></i> Condividi
         </button>
       </div>
 
       <!-- Pulsante Ho Stampato centrato e separato -->
-      <div style="width: 100%; display: flex; justify-content: center; margin-top: 15px;">
+      <div class="nm-solo-admin" style="width: 100%; display: flex; justify-content: center; margin-top: 15px;">
         <button onclick="nmHoStampato()" class="btn-stampato" style="padding: 10px 30px;">
           <i class="fas fa-check-circle"></i> Ho stampato
         </button>
@@ -1355,11 +1355,12 @@
   </div>
 </div>
 
-<!-- ===== MODALE CONFERMA IN-APP (2026-fix9) ===== -->
+<!-- ===== MODALE CONFERMA IN-APP (2026-fix10) ===== -->
 <div id="modal-conferma" class="modal" role="dialog" aria-modal="true" aria-labelledby="conferma-testo">
   <div class="modal-content modal-conferma-content">
     <div class="modal-body">
       <p id="conferma-testo" class="conferma-testo"></p>
+        <input id="conferma-input" class="conferma-input" style="display:none;" autocomplete="off" />
       <div class="conferma-azioni">
         <button type="button" id="conferma-annulla" class="btn-conferma-annulla" onclick="rispondiConfermaInApp(false)">Annulla</button>
         <button type="button" id="conferma-ok" class="btn-conferma-ok" onclick="rispondiConfermaInApp(true)">Elimina</button>
@@ -1423,7 +1424,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix9"></script>
+<script defer src="script.js?v=2026-fix10"></script>
 
 </body>
 </html>

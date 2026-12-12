@@ -222,3 +222,9 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Cancellazione registrazione/dipendente con conferma in-app compatta (niente confirm() nativo annullabile in silenzio in PWA), esito chiaro e lista aggiornata subito.
 - Commessa obbligatoria anche per aggiunta manuale admin e modifica registrazione lavoro/recupero, come per il dipendente. Regola ore mattutine dopo le 13:00 invariata.
 - Cache-busting `?v=2026-fix9`, cache service worker `mecroy-cache-v18-fix9`.
+
+## Anomalie simulazione completa (2026-fix10)
+- Tutti i dialoghi nativi confirm/prompt/alert sostituiti da modali/toast in-app, inclusi rifiuto con motivo, Numeri Mancanti, commesse, installazione ed export.
+- Export Ore Mese Excel/CSV con input in-app e download robusto; azioni Numeri Mancanti riservate admin nascoste ai dipendenti; notifica manuale salvata anche in inbox.
+- Traduzioni header/calendario completate nelle 6 lingue, contrasto Modifica Ore, toast unico auto-dismiss, totale calendario filtrato, cancellazione propria richiesta in attesa.
+- Cache-busting `?v=2026-fix10`, cache service worker `mecroy-cache-v19-fix10`.

@@ -147,7 +147,7 @@ function emailSintetica(username) {
   return normalizzato + '@' + AUTH_EMAIL_DOMAIN;
 }
 
-// ── Identità registrazioni/richieste (2026-fix9) ──────────────────
+// ── Identità registrazioni/richieste (2026-fix10) ──────────────────
 // Firestore salva id come stringa (doc id), il codice locale li crea
 // numerici: senza normalizzazione la stessa registrazione arrivava
 // dal listener realtime (id stringa) E dal push locale (id numero),
@@ -193,29 +193,50 @@ function trovaSovrapposizione(username, data, oraInizio, oraFine, escludiId) {
   ) || null;
 }
 
-// Conferma in-app (2026-fix9): niente confirm() nativo, che in PWA/
+// Conferma in-app (2026-fix10): niente confirm nativo, che in PWA/
 // automazioni può essere annullato in silenzio facendo sembrare
 // rotti i cestini. Modale compatta, pulsanti grandi da telefono.
 let _risolviConfermaInApp = null;
-function confermaInApp(messaggio, etichettaConferma) {
+let _confermaConInput = false;
+function confermaInApp(messaggio, etichettaConferma, opzioni) {
+  opzioni = opzioni || {};
   return new Promise(resolve => {
     const modal = document.getElementById('modal-conferma');
-    if (!modal) { resolve(false); return; }
-    if (_risolviConfermaInApp) _risolviConfermaInApp(false);
+    if (!modal) { resolve(opzioni.input ? null : false); return; }
+    if (_risolviConfermaInApp) _risolviConfermaInApp(_confermaConInput ? null : false);
     _risolviConfermaInApp = resolve;
+    _confermaConInput = !!opzioni.input;
     document.getElementById('conferma-testo').textContent = messaggio;
+    const input = document.getElementById('conferma-input');
+    if (input) {
+      input.style.display = opzioni.input ? 'block' : 'none';
+      input.value = opzioni.valoreIniziale == null ? '' : String(opzioni.valoreIniziale);
+      input.placeholder = opzioni.placeholder || '';
+      input.type = opzioni.tipoInput || 'text';
+      if (opzioni.inputMode) input.setAttribute('inputmode', opzioni.inputMode); else input.removeAttribute('inputmode');
+    }
     const btnOk = document.getElementById('conferma-ok');
     const btnAnnulla = document.getElementById('conferma-annulla');
     btnOk.textContent = etichettaConferma || t('conferma_elimina');
-    btnAnnulla.textContent = t('conferma_annulla');
+    btnOk.className = opzioni.pericolo === false ? 'btn-conferma-ok btn-conferma-salva' : 'btn-conferma-ok';
+    btnAnnulla.textContent = opzioni.etichettaAnnulla || t('conferma_annulla');
     modal.classList.add('active');
-    setTimeout(() => btnAnnulla.focus(), 50);
+    setTimeout(() => (opzioni.input && input ? input : btnAnnulla).focus(), 50);
   });
 }
+function inputInApp(messaggio, valoreIniziale, etichettaConferma, opzioni) {
+  return confermaInApp(messaggio, etichettaConferma || t('conferma_salva'), Object.assign({}, opzioni || {}, { input: true, valoreIniziale: valoreIniziale, pericolo: false }));
+}
 function rispondiConfermaInApp(valore) {
+  const input = document.getElementById('conferma-input');
+  const risultato = _confermaConInput ? (valore ? (input ? input.value : '') : null) : !!valore;
   document.getElementById('modal-conferma')?.classList.remove('active');
-  if (_risolviConfermaInApp) _risolviConfermaInApp(!!valore);
+  if (_risolviConfermaInApp) _risolviConfermaInApp(risultato);
   _risolviConfermaInApp = null;
+  _confermaConInput = false;
+}
+function mostraAvviso(testo) {
+  if (typeof mostraToastNotifica === 'function') mostraToastNotifica(String(testo || ''));
 }
 function mostraEsitoAzione(testo) {
   if (typeof mostraToastNotifica === 'function') mostraToastNotifica(testo);
@@ -1326,7 +1347,7 @@ async function entraInApp(profilo, opzioni = {}) {
           if (risultato.ok) {
             if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
           } else {
-            alert('⚠️ ' + risultato.errore);
+            mostraAvviso('⚠️ ' + risultato.errore);
           }
         }
       }, 500);
@@ -1480,7 +1501,7 @@ async function login(event) {
       salvaRicordami(username, ricordami || attivaImpronta);
       if (ricordami) await salvaCredenzialeTelefono(username, password);
       await entraInApp(profilo, { benvenuto: true, animazione: true, attivaImpronta });
-      setTimeout(() => alert('⚠️ ' + t('auth_errore_non_abilitato')), 800);
+      setTimeout(() => mostraAvviso('⚠️ ' + t('auth_errore_non_abilitato')), 800);
     };
     if (erroreAuth.code === 'auth/operation-not-allowed') {
       await entraLegacyTemporaneo();
@@ -1632,7 +1653,11 @@ function inizializzaAppPerUtente(utente) {
               ⏰ <strong>Modalità Straordinario attivata!</strong> Le ore oltre le 8 verranno segnate come straordinario.
             </div>`;
         } else {
+          const inizioSalvato = oraInizio.value;
+          const fineSalvata = document.getElementById('ora-fine').value;
           caricaUltimaRegistrazione();
+          if (inizioSalvato) oraInizio.value = inizioSalvato;
+          if (fineSalvata) document.getElementById('ora-fine').value = fineSalvata;
         }
       });
     }
@@ -1838,7 +1863,7 @@ function cambiaAzienda() {
 }
 
 function apriModalAziende() {
-  if (utenteCorrente?.ruolo !== 'admin') { alert('Solo gli amministratori possono gestire le aziende'); return; }
+  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso('Solo gli amministratori possono gestire le aziende'); return; }
   const modal = document.getElementById('modal-aziende');
   if (modal) { modal.classList.add('active'); caricaListaAziende(); }
 }
@@ -1874,8 +1899,8 @@ function caricaListaAziende() {
   html += '</tbody></table></div>';
   div.innerHTML = html;
 }
-function eliminaAzienda(id) {
-  if (!confirm('Eliminare questa azienda? Verranno eliminati anche i dipendenti associati.')) return;
+async function eliminaAzienda(id) {
+  if (!(await confermaInApp('Eliminare questa azienda? Verranno eliminati anche i dipendenti associati.'))) return;
   const usernames = dati.utenti.filter(u => u.azienda_id === id).map(u => u.username);
   dati.utenti = dati.utenti.filter(u => u.azienda_id !== id);
   dati.registrazioni = dati.registrazioni.filter(r => !usernames.includes(r.utente_id));
@@ -1887,7 +1912,7 @@ function eliminaAzienda(id) {
   caricaSelectAziende();
   caricaSelectAziendeCommesse();
   caricaListaDipendenti();
-  alert('🗑️ Azienda eliminata');
+  mostraAvviso('🗑️ Azienda eliminata');
 }
 
 // ============================================
@@ -2047,28 +2072,33 @@ function caricaListaCommesse() {
   div.innerHTML = html;
 }
 
-function apriModificaCommessa(id) {
-  const commessa = dati.commesse.find(c => c.id === id);
-  if (!commessa) return;
-  const nuovoNome = prompt('Inserisci il nuovo nome della commessa:', commessa.nome);
-  if (nuovoNome && nuovoNome.trim() !== '') {
-    commessa.nome = nuovoNome.trim();
-    salvaDati();
-    caricaListaCommesse();
-    caricaSelectCommesse();
-    alert('✅ Commessa modificata con successo!');
+async function apriModificaCommessa(id) {
+  const commessa = dati.commesse.find(c => String(c.id) === String(id));
+  if (!commessa) { mostraAvviso('❌ Commessa non trovata'); return; }
+  const nuovoNome = await inputInApp('Inserisci il nuovo nome della commessa:', commessa.nome, t('conferma_salva'));
+  if (nuovoNome === null) return;
+  const nome = nuovoNome.trim();
+  if (!nome) { mostraAvviso('❌ Inserisci il nome della commessa'); return; }
+  if ((dati.commesse || []).some(c => String(c.id) !== String(id) && String(c.nome || '').trim().toLowerCase() === nome.toLowerCase())) {
+    mostraAvviso('❌ Esiste già una commessa con questo nome'); return;
   }
+  commessa.nome = nome;
+  salvaDati();
+  caricaListaCommesse();
+  caricaSelectCommesse();
+  caricaSelectRecuperoCommesse();
+  mostraAvviso('✅ Commessa modificata con successo!');
 }
 
-function eliminaCommessa(id) {
-  if (!confirm('Eliminare questa commessa? Verranno eliminate anche tutte le ore registrate su di essa.')) return;
+async function eliminaCommessa(id) {
+  if (!(await confermaInApp('Eliminare questa commessa? Verranno eliminate anche tutte le ore registrate su di essa.'))) return;
   dati.commesse = dati.commesse.filter(c => c.id !== id);
   dati.registrazioni = dati.registrazioni.filter(r => r.commessa_id !== id);
   salvaDati();
   caricaListaCommesse();
   caricaSelectCommesse();
   caricaSelectRecuperoCommesse();
-  alert('🗑️ Commessa eliminata');
+  mostraAvviso('🗑️ Commessa eliminata');
 }
 
 // ============================================
@@ -2080,7 +2110,7 @@ let _stoSalvandoReg = false;
 
 async function salvaRegistrazione() {
   if (_stoSalvandoReg) return;
-  if (utenteCorrente?.ruolo === 'admin') { alert('Gli amministratori non possono registrare ore qui'); return; }
+  if (utenteCorrente?.ruolo === 'admin') { mostraAvviso('Gli amministratori non possono registrare ore qui'); return; }
 
   if (isOltre20()) {
     document.getElementById('msg-registra').innerHTML = `
@@ -2209,7 +2239,7 @@ async function salvaRegistrazione() {
 // ✅ FIX #37: scrittura puntuale
 // ============================================
 async function inviaRichiesta() {
-  if (utenteCorrente?.ruolo === 'admin') { alert('Gli amministratori non possono fare richieste'); return; }
+  if (utenteCorrente?.ruolo === 'admin') { mostraAvviso('Gli amministratori non possono fare richieste'); return; }
 
   const tipo = document.getElementById('tipo-richiesta').value;
   const msg = document.getElementById('msg-richiesta');
@@ -2353,7 +2383,7 @@ function caricaRichiesteDipendente() {
   const statoColor = { pending: '#ffc107', approvata: '#28a745', rifiutata: '#dc3545', annullata: '#999' };
 
   let html = '<div class="table-wrapper"><table><thead><tr>';
-  html += `<th>${t('rich_tipo')}</th><th>${t('mod_data')}</th><th>${t('rich_note')}</th><th>Stato</th>`;
+  html += `<th>${t('rich_tipo')}</th><th>${t('mod_data')}</th><th>${t('rich_note')}</th><th>Stato</th><th></th>`;
   html += '</tr></thead><tbody>';
 
   richieste.forEach(r => {
@@ -2371,7 +2401,8 @@ function caricaRichiesteDipendente() {
     html += '<td>' + (emoji[r.tipo] || '📌') + ' ' + r.tipo.replace('_', ' ') + '</td>';
     html += '<td>' + periodo + '</td>';
     html += '<td>' + (r.tipo === 'recupero_ore' ? r.descrizione_lavoro || '-' : (r.note || '-')) + '</td>';
-    html += '<td style="font-weight:bold;color:' + colore + ';">' + (statoMap[r.stato] || r.stato) + '</td>';
+    html += '<td style="font-weight:bold;color:' + colore + ';">' + (statoMap[r.stato] || r.stato) + (r.motivo_rifiuto ? '<br><small>' + nmEscapaHtml(r.motivo_rifiuto) + '</small>' : '') + '</td>';
+    html += '<td>' + (r.stato === 'pending' ? '<button class="btn-danger btn-piccolo" onclick="cancellaMiaRichiesta(\'' + r.id + '\')">' + t('rich_cancella') + '</button>' : '') + '</td>';
     html += '</tr>';
   });
   html += '</tbody></table></div>';
@@ -2434,7 +2465,7 @@ function aggiornaRichiesteManuale() {
   // Forza il ricaricamento della lista delle richieste per l'admin
   caricaRichiesteAdmin();
   aggiornaBadgeRichieste();
-  alert('✅ Richieste aggiornate!');
+  mostraAvviso('✅ Richieste aggiornate!');
 }
 
 function toggleTendinaRichiesta(event, idRichiesta) {
@@ -2458,8 +2489,8 @@ document.addEventListener('click', function (e) {
 // ============================================
 async function approvaRichiesta(id) {
   const richiesta = dati.richieste.find(r => String(r.id) === String(id));
-  if (!richiesta) { alert('❌ Richiesta non trovata'); return; }
-  if (richiesta.stato !== 'pending') { alert('⚠️ Questa richiesta è già stata processata.'); return; }
+  if (!richiesta) { mostraAvviso('❌ Richiesta non trovata'); return; }
+  if (richiesta.stato !== 'pending') { mostraAvviso('⚠️ Questa richiesta è già stata processata.'); return; }
 
   // Controllo sovrapposizioni (FIX #9)
   if (richiesta.tipo === 'recupero_ore') {
@@ -2479,9 +2510,9 @@ async function approvaRichiesta(id) {
         r.ora_fine === richiesta.ora_fine &&
         (r.stato === 'pending' || r.stato === 'approvata')
       );
-      if (conflitto) { alert('❌ ' + sovr.messaggio); return; }
+      if (conflitto) { mostraAvviso('❌ ' + sovr.messaggio); return; }
     } else if (sovr) {
-      alert('❌ ' + sovr.messaggio);
+      mostraAvviso('❌ ' + sovr.messaggio);
       return;
     }
   }
@@ -2493,7 +2524,7 @@ async function approvaRichiesta(id) {
     const [h2, m2] = richiesta.ora_fine.split(':').map(Number);
     const oreLav = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
     if (oreLav <= 0 || oreLav > 12) {
-      alert('❌ ERRORE DATI: Orario non valido.');
+      mostraAvviso('❌ ERRORE DATI: Orario non valido.');
       return;
     }
     nuoveRegs.push({
@@ -2588,25 +2619,43 @@ async function approvaRichiesta(id) {
     aggiornaBadgeRichieste();
     caricaRichiesteDipendente();
     aggiornaBadgeNotifiche();
-    alert('✅ Richiesta approvata!');
+    mostraAvviso('✅ Richiesta approvata!');
   } catch (err) {
     console.error('❌ Errore approvazione:', err);
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   }
 }
 
 // ============================================
 // ANNULLA RICHIESTA
 // ============================================
+async function cancellaMiaRichiesta(id) {
+  const richiesta = dati.richieste.find(r => String(r.id) === String(id));
+  if (!richiesta || richiesta.utente_id !== utenteCorrente.username || richiesta.stato !== 'pending') {
+    mostraAvviso('❌ ' + t('rich_cancella_solo_attesa')); return;
+  }
+  if (!(await confermaInApp(t('rich_cancella_conferma')))) return;
+  try {
+    await _dbFirestore().collection('richieste').doc(String(id)).delete();
+    dati.richieste = dati.richieste.filter(r => String(r.id) !== String(id));
+    caricaRichiesteDipendente(); aggiornaBadgeRichieste();
+    mostraAvviso('✅ ' + t('rich_cancellata'));
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
+}
+
 async function annullaRichiesta(id) {
   const richiesta = dati.richieste.find(r => String(r.id) === String(id));
-  if (!richiesta) { alert('❌ Richiesta non trovata'); return; }
+  if (!richiesta) { mostraAvviso('❌ Richiesta non trovata'); return; }
 
   const eraApprovata = richiesta.stato === 'approvata';
-  const messaggioConferma = eraApprovata
-    ? '⚠️ Questa richiesta è GIÀ APPROVATA.\nAnnullandola verranno eliminate anche le registrazioni collegate.\nProcedere?'
-    : '❌ Annullare questa richiesta?';
-  if (!confirm(messaggioConferma)) return;
+  let motivoRifiuto = '';
+  if (eraApprovata) {
+    if (!(await confermaInApp('⚠️ Questa richiesta è GIÀ APPROVATA.\nAnnullandola verranno eliminate anche le registrazioni collegate.\nProcedere?'))) return;
+  } else {
+    const motivo = await inputInApp(t('rich_motivo_rifiuto'), '', t('rich_rifiuta'), { placeholder: t('rich_motivo_rifiuto_ph') });
+    if (motivo === null) return;
+    motivoRifiuto = motivo.trim();
+  }
 
   try {
     // Se era approvata, cancella registrazioni collegate
@@ -2641,16 +2690,20 @@ async function annullaRichiesta(id) {
 
     // Stato → annullata
     const dataAnnullamento = new Date().toISOString();
-    await richAggiorna(id, { stato: 'annullata', data_annullamento: dataAnnullamento });
-    richiesta.stato = 'annullata';
+    const nuovoStato = eraApprovata || richiesta.tipo === 'malattia' ? 'annullata' : 'rifiutata';
+    const aggiornamento = { stato: nuovoStato, data_annullamento: dataAnnullamento };
+    if (motivoRifiuto) aggiornamento.motivo_rifiuto = motivoRifiuto;
+    await richAggiorna(id, aggiornamento);
+    richiesta.stato = nuovoStato;
     richiesta.data_annullamento = dataAnnullamento;
+    if (motivoRifiuto) richiesta.motivo_rifiuto = motivoRifiuto;
 
     // Notifica
     const emoji = { ferie: '🏖️', permesso: '📋', malattia: '🤒', recupero_ore: '⏰' };
     const tipoLabel = richiesta.tipo === 'recupero_ore' ? 'recupero ore' : richiesta.tipo;
     await aggiungiNotifica(
       richiesta.utente_id, 'annullamento',
-      `${emoji[richiesta.tipo] || '📌'} La tua richiesta di ${tipoLabel} è stata ANNULLATA ❌`, '#'
+      `${emoji[richiesta.tipo] || '📌'} La tua richiesta di ${tipoLabel} è stata ${nuovoStato === 'rifiutata' ? 'RIFIUTATA' : 'ANNULLATA'} ❌${motivoRifiuto ? ': ' + motivoRifiuto : ''}`, '#'
     );
 
     // Trigger push
@@ -2671,10 +2724,10 @@ async function annullaRichiesta(id) {
     aggiornaBadgeRichieste();
     caricaRichiesteDipendente();
     aggiornaBadgeNotifiche();
-    alert('✅ Richiesta annullata!');
+    mostraAvviso(nuovoStato === 'rifiutata' ? '✅ Richiesta rifiutata!' : '✅ Richiesta annullata!');
   } catch (err) {
     console.error('❌ Errore annullamento:', err);
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   }
 }
 
@@ -2809,7 +2862,7 @@ function chiudiNotifiche() {
 // CAMBIO PASSWORD (Firebase Authentication)
 // ============================================
 function apriModificaPassword() {
-  if (!utenteCorrente) { alert(t('auth_errore_rilogin')); return; }
+  if (!utenteCorrente) { mostraAvviso(t('auth_errore_rilogin')); return; }
   document.getElementById('modal-password').classList.add('active');
   document.getElementById('password-attuale').value = '';
   document.getElementById('nuova-password').value = '';
@@ -2851,25 +2904,23 @@ async function salvaNuovaPassword() {
 // EXPORT ORE MESE (CSV)
 // ✅ FIX #30: opzione formato Excel EN
 // ============================================
-function esportaOreMese() {
-  if (utenteCorrente?.ruolo !== 'admin') { alert('Solo gli amministratori possono esportare'); return; }
-
-  const mese = prompt('Inserisci il mese (1-12):', new Date().getMonth() + 1);
-  if (!mese) return;
-  const meseNum = parseInt(mese);
-  if (meseNum < 1 || meseNum > 12) { alert('Mese non valido'); return; }
-
-  const anno = prompt('Inserisci l\'anno (es. 2026):', new Date().getFullYear());
-  if (!anno) return;
-  const annoNum = parseInt(anno);
-  if (annoNum < 2000 || annoNum > 2100) { alert('Anno non valido'); return; }
-
-  const formato = confirm('Formato Excel italiano (virgola decimale)?\n\nOK = Italiano (1.234,56)\nAnnulla = Excel EN (1,234.56)') ? 'it' : 'en';
+async function esportaOreMese() {
+  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso('Solo gli amministratori possono esportare'); return; }
+  try {
+  const mese = await inputInApp('Inserisci il mese (1-12):', new Date().getMonth() + 1, t('conferma_salva'), { tipoInput: 'number', inputMode: 'numeric' });
+  if (mese === null) return;
+  const meseNum = parseInt(mese, 10);
+  if (meseNum < 1 || meseNum > 12) { mostraAvviso('❌ Mese non valido'); return; }
+  const anno = await inputInApp("Inserisci l'anno (es. 2026):", new Date().getFullYear(), t('conferma_salva'), { tipoInput: 'number', inputMode: 'numeric' });
+  if (anno === null) return;
+  const annoNum = parseInt(anno, 10);
+  if (annoNum < 2000 || annoNum > 2100) { mostraAvviso('❌ Anno non valido'); return; }
+  const formato = (await confermaInApp('Formato Excel italiano (virgola decimale)?', 'Italiano', { pericolo: false, etichettaAnnulla: 'Excel EN' })) ? 'it' : 'en';
   const decSep = formato === 'it' ? ',' : '.';
 
   const giorniMese = new Date(annoNum, meseNum, 0).getDate();
   const dipendenti = dati.utenti.filter(u => u.ruolo === 'dipendente');
-  if (dipendenti.length === 0) { alert('Nessun dipendente trovato'); return; }
+  if (dipendenti.length === 0) { mostraAvviso('❌ Nessun dipendente trovato'); return; }
 
   let header = 'DIPENDENTE';
   for (let g = 1; g <= giorniMese; g++) {
@@ -2941,9 +2992,11 @@ function esportaOreMese() {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = `ORE_${meseNome}_${annoNum}.csv`;
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(link.href);
-  alert('✅ File esportato con successo!');
+  setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+  mostraAvviso('✅ File Excel/CSV esportato con successo!');
+  } catch (err) { mostraAvviso('❌ Errore export: ' + err.message); }
 }
 
 // ============================================
@@ -3077,7 +3130,7 @@ async function esportaPDF() {
 
   const content = clone.innerHTML;
   const sezioneMalattieHTML = costruisciSezioneMalattie(mese, anno);
-  if (!content || content.trim() === '') { alert('⚠️ Prima genera il report nel calendario'); return; }
+  if (!content || content.trim() === '') { mostraAvviso('⚠️ Prima genera il report nel calendario'); return; }
 
   const logoHTML = document.querySelector('.logo-small')?.outerHTML || '<h2>MEC-ROY srls</h2>';
   const meseAnnoLabel = `${t('mese_' + mese).toUpperCase()} ${anno}`;
@@ -3141,7 +3194,7 @@ async function esportaPDF() {
   } catch (err) {
     console.error('❌ Errore PDF:', err);
     if (document.body.contains(container)) document.body.removeChild(container);
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   } finally {
     if (btnEsporta) { btnEsporta.disabled = false; btnEsporta.innerHTML = testoOriginale; }
   }
@@ -3331,8 +3384,8 @@ async function salvaModificaDipendente(oldUsername) {
   const password = document.getElementById('edit-password-' + oldUsername).value;
   const ruolo = document.getElementById('edit-ruolo-' + oldUsername).value;
 
-  if (!nome || !cognome) { alert('Compila tutti i campi obbligatori'); return; }
-  if (password && password.length < 6) { alert('❌ ' + t('auth_errore_password_debole')); return; }
+  if (!nome || !cognome) { mostraAvviso('Compila tutti i campi obbligatori'); return; }
+  if (password && password.length < 6) { mostraAvviso('❌ ' + t('auth_errore_password_debole')); return; }
 
   const utente = dati.utenti.find(u => u.username === oldUsername);
   if (!utente) return;
@@ -3341,7 +3394,7 @@ async function salvaModificaDipendente(oldUsername) {
   // Un admin non può cambiare la password Auth di un altro utente dal
   // browser (serve la console Firebase o il cambio password dell'utente).
   if (password && giaMigrato) {
-    alert('❌ Questo utente è già migrato a Firebase Authentication: la sua password non si può cambiare da qui.\n\nPuò cambiarla lui stesso dall\'app (icona chiave), oppure va reimpostata dalla console Firebase.');
+    mostraAvviso('❌ Questo utente è già migrato a Firebase Authentication: la sua password non si può cambiare da qui.\n\nPuò cambiarla lui stesso dall\'app (icona chiave), oppure va reimpostata dalla console Firebase.');
     return;
   }
 
@@ -3362,9 +3415,9 @@ async function salvaModificaDipendente(oldUsername) {
     caricaListaDipendenti();
     caricaSelectDipendentiModifica();
     caricaSelectDipendentiCalendario();
-    alert('✅ Dipendente modificato con successo!');
+    mostraAvviso('✅ Dipendente modificato con successo!');
   } catch (err) {
-    alert('❌ ' + messaggioErroreAuth(err));
+    mostraAvviso('❌ ' + messaggioErroreAuth(err));
   }
 }
 
@@ -3414,10 +3467,10 @@ async function eliminaDipendente(username) {
     caricaSelectDipendentiCalendario();
     mostraEsitoAzione(t('eliminato_dipendente'));
     if (utenteDaEliminare && (utenteDaEliminare.authUid || utenteDaEliminare.authMigrato)) {
-      alert('🗑️ Dipendente eliminato.\n\nNota: il suo account di accesso Firebase va eliminato anche dalla console Firebase (Authentication → Utenti), perché dall\'app non si può cancellare l\'account di un altro utente.');
+      mostraAvviso('🗑️ Dipendente eliminato.\n\nNota: il suo account di accesso Firebase va eliminato anche dalla console Firebase (Authentication → Utenti), perché dall\'app non si può cancellare l\'account di un altro utente.');
     }
   } catch (err) {
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   }
 }
 
@@ -3519,7 +3572,7 @@ function caricaRegistrazioniModifica() {
 async function salvaModifica(id) {
   // FIX: convertiamo l'ID in stringa per il confronto
   const registro = dati.registrazioni.find(r => String(r.id) === String(id));
-  if (!registro) { alert('❌ Registrazione non trovata'); return; }
+  if (!registro) { mostraAvviso('❌ Registrazione non trovata'); return; }
   
   const nuovoTipo = document.getElementById('mod-tipo-' + id).value;
   const nuovaCommessa = document.getElementById('mod-commessa-' + id).value;
@@ -3528,11 +3581,11 @@ async function salvaModifica(id) {
   const nuovaDesc = document.getElementById('mod-desc-' + id).value.trim();
 
   if (nuovoTipo === 'lavoro' || nuovoTipo === 'recupero_ore') {
-    if (!nuovaCommessa) { alert('❌ ' + t('commessa_obbligatoria')); return; }
-    if (!nuovaInizio || !nuovaFine) { alert('❌ Inserisci ora inizio e ora fine'); return; }
-    if (nuovaInizio >= nuovaFine) { alert('❌ L\'ora fine deve essere dopo l\'ora inizio'); return; }
+    if (!nuovaCommessa) { mostraAvviso('❌ ' + t('commessa_obbligatoria')); return; }
+    if (!nuovaInizio || !nuovaFine) { mostraAvviso('❌ Inserisci ora inizio e ora fine'); return; }
+    if (nuovaInizio >= nuovaFine) { mostraAvviso('❌ L\'ora fine deve essere dopo l\'ora inizio'); return; }
     const sovrapposta = trovaSovrapposizione(registro.utente_id, registro.data, nuovaInizio, nuovaFine, registro.id);
-    if (sovrapposta) { alert('❌ ' + messaggioSovrapposizione(registro.data, sovrapposta)); return; }
+    if (sovrapposta) { mostraAvviso('❌ ' + messaggioSovrapposizione(registro.data, sovrapposta)); return; }
   }
 
   const datiNuovi = {
@@ -3552,10 +3605,10 @@ async function salvaModifica(id) {
     Object.assign(registro, datiNuovi);
     caricaRegistrazioniModifica();
     caricaCalendario();
-    alert('✅ Registrazione modificata!');
+    mostraAvviso('✅ Registrazione modificata!');
   } catch (err) {
     console.error('Errore modifica:', err);
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   }
 }
 
@@ -3570,7 +3623,7 @@ async function eliminaRegistrazione(id) {
     caricaCalendario();
     mostraEsitoAzione(t('eliminata_registrazione'));
   } catch (err) {
-    alert('❌ ' + t('errore_eliminazione') + ': ' + err.message);
+    mostraAvviso('❌ ' + t('errore_eliminazione') + ': ' + err.message);
   }
 }
 
@@ -3608,9 +3661,10 @@ function caricaCalendario() {
     if (tipoRegistrazione(r) !== 'lavoro') return;
     if (!dataISO(r.data).startsWith(prefissoMese)) return;
     if (utenteCorrente.ruolo !== 'admin' && !registrazioneDiDipendente(r, utenteCorrente)) return;
+    if (utenteCorrente.ruolo === 'admin' && utenteFilter && !registrazioneDiDipendente(r, dipendentiDaMostrare[0] || { username: utenteFilter })) return;
     totaleGenerale += oreRegistrazione(r);
   });
-  let html = `<div class="box-totale-mese" style="background:#e8f5e9;border:2px solid #4CAF50;border-radius:10px;padding:8px 15px;margin-bottom:15px;text-align:center;"><h4 style="color:#2e7d32;margin:0;font-size:0.95em;">${t('cal_totale_mese')}: ${meseNome} ${anno}</h4><p style="margin:2px 0;font-size:1.1em;"><strong>${totaleGenerale.toFixed(2)} ${t('cal_ore_lavorate')}</strong></p></div>`;
+  let html = `<div class="box-totale-mese" style="background:#e8f5e9;border:2px solid #4CAF50;border-radius:10px;padding:8px 15px;margin-bottom:15px;text-align:center;"><h4 style="color:#2e7d32;margin:0;font-size:0.95em;">${t('cal_totale_mese')}${utenteFilter && dipendentiDaMostrare[0] ? ' — ' + dipendentiDaMostrare[0].nome + ' ' + dipendentiDaMostrare[0].cognome : ''}: ${meseNome} ${anno}</h4><p style="margin:2px 0;font-size:1.1em;"><strong>${totaleGenerale.toFixed(2)} ${t('cal_ore_lavorate')}</strong></p></div>`;
   html += `<h4 style="margin-bottom:15px;color:#333;">${meseNome} ${anno}</h4>`;
 
   html += `
@@ -3800,18 +3854,20 @@ function mostraTotaliMese() {
 
   const meseNome = t('mese_' + mese);
   let totaleGenerale = 0;
-
+  const utenteFilter = utenteCorrente.ruolo === 'admin' ? (document.getElementById('cal-dipendente')?.value || '') : utenteCorrente.username;
+  const dipFiltrato = utenteFilter ? dati.utenti.find(u => u.username === utenteFilter) : null;
   const prefissoMese = `${anno}-${String(mese).padStart(2, '0')}`;
   registrazioniPerCalendario().forEach(r => {
     if (tipoRegistrazione(r) !== 'lavoro') return;
     if (!dataISO(r.data).startsWith(prefissoMese)) return;
     if (utenteCorrente.ruolo !== 'admin' && !registrazioneDiDipendente(r, utenteCorrente)) return;
+    if (utenteCorrente.ruolo === 'admin' && utenteFilter && !registrazioneDiDipendente(r, dipFiltrato || { username: utenteFilter })) return;
     totaleGenerale += oreRegistrazione(r);
   });
 
   const container = document.getElementById('calendario-output');
   if (container) {
-    const titolo = `${t('cal_totale_mese')}: ${meseNome} ${anno}`;
+    const titolo = `${t('cal_totale_mese')}${dipFiltrato ? ' — ' + dipFiltrato.nome + ' ' + dipFiltrato.cognome : ''}: ${meseNome} ${anno}`;
     const valore = `${totaleGenerale.toFixed(2)} ${t('cal_ore_lavorate')}`;
     const box = container.querySelector('.box-totale-mese');
     if (box) {
@@ -4031,7 +4087,7 @@ function caricaAnalisiCommessa() {
 }
 function apriDettaglioCommessa(id) {
   const commessa = dati.commesse.find(c => c.id === id);
-  if (!commessa) { alert('❌ Commessa non trovata'); return; }
+  if (!commessa) { mostraAvviso('❌ Commessa non trovata'); return; }
   commessaCorrenteDettaglio = id;
   filtriCommessa = { dataInizio: '', dataFine: '', ricerca: '', dipendenti: [] };
   document.getElementById('dettaglio-commessa-nome').textContent = commessa.nome;
@@ -4134,11 +4190,11 @@ function chiudiDettaglioCommessa() {
 // EXPORT PDF COMMESSA — FIX #6
 // ============================================
 async function esportaPDFCommessa() {
-  if (!commessaCorrenteDettaglio) { alert('❌ Nessuna commessa selezionata'); return; }
+  if (!commessaCorrenteDettaglio) { mostraAvviso('❌ Nessuna commessa selezionata'); return; }
   const commessa = dati.commesse.find(c => c.id === commessaCorrenteDettaglio);
   if (!commessa) return;
   const content = document.getElementById('dettaglio-commessa-output').innerHTML;
-  if (!content || content.includes('Nessuna registrazione')) { alert('⚠️ Nessuna registrazione da esportare'); return; }
+  if (!content || content.includes('Nessuna registrazione')) { mostraAvviso('⚠️ Nessuna registrazione da esportare'); return; }
 
   let infoFiltri = '';
   if (filtriCommessa.dataInizio || filtriCommessa.dataFine) {
@@ -4217,7 +4273,7 @@ async function esportaPDFCommessa() {
   } catch (err) {
     console.error('❌ Errore PDF Commessa:', err);
     if (document.body.contains(container)) document.body.removeChild(container);
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   } finally {
     if (btnEsporta) { btnEsporta.disabled = false; btnEsporta.innerHTML = testoOrig; }
   }
@@ -4228,7 +4284,7 @@ async function esportaPDFCommessa() {
 // ============================================
 function apriDettaglioDipendente(username) {
   const utente = dati.utenti.find(u => u.username === username);
-  if (!utente) { alert('❌ Dipendente non trovato'); return; }
+  if (!utente) { mostraAvviso('❌ Dipendente non trovato'); return; }
   dipendenteCorrenteDettaglio = username;
   const oggi = new Date();
   filtriDipendente = { vista: 'mese', giorno: oggi.toISOString().split('T')[0], mese: oggi.getMonth() + 1, anno: oggi.getFullYear() };
@@ -4419,11 +4475,11 @@ function chiudiDettaglioDipendente() {
 // EXPORT PDF DIPENDENTE — FIX #6
 // ============================================
 async function esportaPDFDipendente() {
-  if (!dipendenteCorrenteDettaglio) { alert('❌ Nessun dipendente selezionato'); return; }
+  if (!dipendenteCorrenteDettaglio) { mostraAvviso('❌ Nessun dipendente selezionato'); return; }
   const utente = dati.utenti.find(u => u.username === dipendenteCorrenteDettaglio);
   if (!utente) return;
   const content = document.getElementById('dettaglio-dipendente-output').innerHTML;
-  if (!content || content.includes('Nessuna registrazione')) { alert('⚠️ Nessuna registrazione da esportare'); return; }
+  if (!content || content.includes('Nessuna registrazione')) { mostraAvviso('⚠️ Nessuna registrazione da esportare'); return; }
 
   const vista = filtriDipendente.vista;
   let periodo = '';
@@ -4497,7 +4553,7 @@ async function esportaPDFDipendente() {
   } catch (err) {
     console.error('❌ Errore PDF Dipendente:', err);
     if (document.body.contains(container)) document.body.removeChild(container);
-    alert('❌ Errore: ' + err.message);
+    mostraAvviso('❌ Errore: ' + err.message);
   } finally {
     if (btnEsporta) { btnEsporta.disabled = false; btnEsporta.innerHTML = testoOrig; }
   }
@@ -4507,7 +4563,7 @@ async function esportaPDFDipendente() {
 // BACKUP ZIP
 // ============================================
 function apriModalBackup() {
-  if (utenteCorrente?.ruolo !== 'admin') { alert('Solo gli amministratori'); return; }
+  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso('Solo gli amministratori'); return; }
   document.getElementById('msg-backup').innerHTML = '';
   document.getElementById('modal-backup').classList.add('active');
 }
@@ -4727,8 +4783,13 @@ async function nmSalvaNuovaCommessa() {
     msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
   }
 }
+function nmAggiornaAzioniAdmin() {
+  const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
+  document.querySelectorAll('.nm-solo-admin').forEach(el => { el.style.display = isAdmin ? '' : 'none'; });
+}
 function nmApriCommessa(idCommessa) {
   nmCommessaCorrente = idCommessa;
+  nmAggiornaAzioniAdmin();
   const titolo = document.getElementById('nm-commessa-corrente-titolo');
   if (titolo) titolo.textContent = idCommessa;
   nmAggiornaConteggiCartelle();
@@ -4791,6 +4852,7 @@ async function nmApriCartella(tipo) {
     inputDoppio.style.display = 'none';
     document.getElementById('nm-input-numero').value = '';
   }
+  nmAggiornaAzioniAdmin();
   document.getElementById('nm-modal-popup').classList.add('active');
   await nmCaricaNumeriCartella();
   setTimeout(() => {
@@ -4839,14 +4901,15 @@ function nmRenderNumeri(numeri) {
   const div = document.getElementById('nm-lista-numeri');
   if (!div) return;
   if (numeri.length === 0) { div.innerHTML = '<p class="text-muted">Nessun numero trovato</p>'; return; }
+  const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
   div.innerHTML = numeri.map(n => `
     <div class="nm-numero-item${n.stampato ? ' stampato' : ''}" data-id="${nmEscapaHtml(n.id)}">
       <span class="nm-numero-testo">${nmEscapaHtml(n.testo)}</span>
-      <div class="nm-numero-azioni">
+      ${isAdmin ? `<div class="nm-numero-azioni">
         <button class="nm-btn-azione nm-btn-duplica" data-azione="duplica" title="Duplica"><i class="fas fa-copy"></i></button>
         <button class="nm-btn-azione nm-btn-modifica" data-azione="modifica" title="Modifica"><i class="fas fa-edit"></i></button>
         <button class="nm-btn-azione nm-btn-cancella" data-azione="cancella" title="Cancella"><i class="fas fa-trash"></i></button>
-      </div>
+      </div>` : ''}
     </div>`).join('');
 }
 
@@ -4878,6 +4941,7 @@ function nmPulisciRicerca() {
 }
 
 async function nmDuplicaNumero(idNumero) {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
@@ -4886,7 +4950,7 @@ async function nmDuplicaNumero(idNumero) {
     const commessa = doc.data();
     const numeri = commessa.cartelle[nmCartellaCorrente] || [];
     const idx = numeri.findIndex(n => n.id === idNumero);
-    if (idx === -1) { alert('❌ Numero non trovato'); return; }
+    if (idx === -1) { mostraAvviso('❌ Numero non trovato'); return; }
     const originale = numeri[idx];
     const duplicato = {
       id: 'n_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
@@ -4899,7 +4963,7 @@ async function nmDuplicaNumero(idNumero) {
     commessa.data_modifica = new Date().toISOString();
     await docRef.set(commessa);
     await nmCaricaNumeriCartella();
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 // ✅ FIX #28: controllo duplicati in nmAggiungiNumero
@@ -4911,28 +4975,28 @@ async function nmAggiungiNumero() {
     const destraInput = document.getElementById('nm-cavo-destra');
     const sinistra = sinistraInput.value.trim().toUpperCase();
     const destra = destraInput.value.trim().toUpperCase();
-    if (!sinistra && !destra) { alert('⚠️ Compila entrambe le caselle'); sinistraInput.focus(); return; }
-    if (!sinistra) { alert('⚠️ Compila la casella sinistra'); sinistraInput.focus(); return; }
-    if (!destra) { alert('⚠️ Compila la casella destra'); destraInput.focus(); return; }
+    if (!sinistra && !destra) { mostraAvviso('⚠️ Compila entrambe le caselle'); sinistraInput.focus(); return; }
+    if (!sinistra) { mostraAvviso('⚠️ Compila la casella sinistra'); sinistraInput.focus(); return; }
+    if (!destra) { mostraAvviso('⚠️ Compila la casella destra'); destraInput.focus(); return; }
     testo = '-' + sinistra + '/-' + destra;
   } else {
     const input = document.getElementById('nm-input-numero');
     testo = input.value.trim().toUpperCase();
-    if (!testo) { input.focus(); return; }
+    if (!testo) { mostraAvviso('⚠️ ' + t('nm_numero_vuoto')); input.focus(); return; }
     if (!testo.startsWith('-')) testo = '-' + testo;
   }
 
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
     const doc = await docRef.get();
-    if (!doc.exists) { alert('❌ Commessa non trovata'); return; }
+    if (!doc.exists) { mostraAvviso('❌ Commessa non trovata'); return; }
     const commessa = doc.data();
     if (!commessa.cartelle) commessa.cartelle = {};
     if (!Array.isArray(commessa.cartelle[nmCartellaCorrente])) commessa.cartelle[nmCartellaCorrente] = [];
 
     // ✅ Controllo duplicato
     if (commessa.cartelle[nmCartellaCorrente].some(n => (n.testo || '').toUpperCase() === testo)) {
-      alert('⚠️ Questo numero esiste già in questa cartella.');
+      mostraAvviso('⚠️ ' + t('nm_numero_doppione'));
       return;
     }
 
@@ -4954,10 +5018,11 @@ async function nmAggiungiNumero() {
       document.getElementById('nm-input-numero').focus();
     }
     await nmCaricaNumeriCartella();
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmModificaNumero(idNumero) {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
@@ -4972,17 +5037,17 @@ async function nmModificaNumero(idNumero) {
       const parti = numero.testo.replace(/^-/, '').split('/-');
       const sinistraAttuale = parti[0] || '';
       const destraAttuale = parti[1] || '';
-      const nuovaSinistra = prompt('Modifica scritta SINISTRA:', sinistraAttuale);
+      const nuovaSinistra = await inputInApp('Modifica scritta SINISTRA:', sinistraAttuale, t('conferma_salva'));
       if (nuovaSinistra === null) return;
-      if (!nuovaSinistra.trim()) { alert('❌ La scritta sinistra non può essere vuota'); return; }
-      const nuovaDestra = prompt('Modifica scritta DESTRA:', destraAttuale);
+      if (!nuovaSinistra.trim()) { mostraAvviso('❌ La scritta sinistra non può essere vuota'); return; }
+      const nuovaDestra = await inputInApp('Modifica scritta DESTRA:', destraAttuale, t('conferma_salva'));
       if (nuovaDestra === null) return;
-      if (!nuovaDestra.trim()) { alert('❌ La scritta destra non può essere vuota'); return; }
+      if (!nuovaDestra.trim()) { mostraAvviso('❌ La scritta destra non può essere vuota'); return; }
       nuovoTesto = '-' + nuovaSinistra.trim().toUpperCase() + '/-' + nuovaDestra.trim().toUpperCase();
     } else {
-      const nuovo = prompt('Modifica il numero:', numero.testo);
+      const nuovo = await inputInApp('Modifica il numero:', numero.testo, t('conferma_salva'));
       if (nuovo === null) return;
-      if (!nuovo.trim()) { alert('❌ Il numero non può essere vuoto'); return; }
+      if (!nuovo.trim()) { mostraAvviso('❌ Il numero non può essere vuoto'); return; }
       nuovoTesto = nuovo.trim().toUpperCase();
       if (!nuovoTesto.startsWith('-')) nuovoTesto = '-' + nuovoTesto;
     }
@@ -4990,12 +5055,13 @@ async function nmModificaNumero(idNumero) {
     commessa.data_modifica = new Date().toISOString();
     await docRef.set(commessa);
     await nmCaricaNumeriCartella();
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmCancellaNumero(idNumero) {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
-  if (!confirm('Cancellare questo numero?')) return;
+  if (!(await confermaInApp('Cancellare questo numero?'))) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
     const doc = await docRef.get();
@@ -5007,13 +5073,14 @@ async function nmCancellaNumero(idNumero) {
     commessa.data_modifica = new Date().toISOString();
     await docRef.set(commessa);
     await nmCaricaNumeriCartella();
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 // ✅ FIX #27: transazione per "ho stampato"
 async function nmHoStampato() {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
-  if (!confirm('Segnare tutti i numeri di questa cartella come STAMPATI?')) return;
+  if (!(await confermaInApp('Segnare tutti i numeri di questa cartella come STAMPATI?', 'Stampati', { pericolo: false }))) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
     await _dbFirestore().runTransaction(async (transaction) => {
@@ -5025,13 +5092,14 @@ async function nmHoStampato() {
       commessa.data_modifica = new Date().toISOString();
       transaction.set(docRef, commessa);
     });
-    await nmCaricaNumeriCartella();
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+    await nmCaricaNumeriCartella(); mostraAvviso('✅ Numeri segnati come stampati');
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmHoStampatoTutto() {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente) return;
-  if (!confirm('Segnare TUTTI i numeri di TUTTE le cartelle come STAMPATI?')) return;
+  if (!(await confermaInApp('Segnare TUTTI i numeri di TUTTE le cartelle come STAMPATI?', 'Stampati', { pericolo: false }))) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
     let totale = 0;
@@ -5046,19 +5114,20 @@ async function nmHoStampatoTutto() {
       commessa.data_modifica = new Date().toISOString();
       transaction.set(docRef, commessa);
     });
-    await nmAggiornaConteggiCartelle();
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+    await nmAggiornaConteggiCartelle(); mostraAvviso('✅ Tutti i numeri segnati come stampati');
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 // PDF cartella singola / commessa (jsPDF puro)
 async function nmCondividiCartella() {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
     if (!doc.exists) return;
     const commessa = doc.data();
     const numeri = (commessa.cartelle && commessa.cartelle[nmCartellaCorrente]) || [];
-    if (numeri.length === 0) { alert('⚠️ Nessun numero da condividere'); return; }
+    if (numeri.length === 0) { mostraAvviso('⚠️ Nessun numero da condividere'); return; }
     const numColonne = NM_CARTELLE_COLONNE[nmCartellaCorrente] || 3;
     await caricaLibreriaLazy('jspdf');
     const { jsPDF } = window.jspdf;
@@ -5117,14 +5186,15 @@ async function nmCondividiCartella() {
     }
     const nomeFile = `${commessa.codice}_${NM_CARTELLE_LABEL[nmCartellaCorrente]}`.replace(/\s+/g, '_') + '.pdf';
     await scaricaOCondividiPDF(pdf, nomeFile);
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmCondividiTuttaCommessa() {
-  if (!nmCommessaCorrente) { alert('⚠️ Nessuna commessa selezionata'); return; }
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
+  if (!nmCommessaCorrente) { mostraAvviso('⚠️ Nessuna commessa selezionata'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
-    if (!doc.exists) { alert('❌ Commessa non trovata'); return; }
+    if (!doc.exists) { mostraAvviso('❌ Commessa non trovata'); return; }
     const commessa = doc.data();
     const cartelle = commessa.cartelle || {};
     const cartelleDaStampare = [];
@@ -5132,7 +5202,7 @@ async function nmCondividiTuttaCommessa() {
       const numeri = cartelle[tipo] || [];
       if (numeri.length > 0) cartelleDaStampare.push({ tipo, numeri });
     });
-    if (cartelleDaStampare.length === 0) { alert('⚠️ Nessun numero inserito in questa commessa'); return; }
+    if (cartelleDaStampare.length === 0) { mostraAvviso('⚠️ Nessun numero inserito in questa commessa'); return; }
 
     await caricaLibreriaLazy('jspdf');
     const { jsPDF } = window.jspdf;
@@ -5193,11 +5263,11 @@ async function nmCondividiTuttaCommessa() {
       y = yInizio + righeBil * lineHeight + 8;
     }
     await scaricaOCondividiPDF(pdf, `${commessa.codice}_Numeri_Mancanti.pdf`);
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 function nmRichiediCancellazione(idCommessa) {
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { alert('❌ Non autorizzato'); return; }
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { mostraAvviso('❌ Non autorizzato'); return; }
   nmCommessaDaCancellare = idCommessa;
   document.getElementById('nm-admin-password').value = '';
   document.getElementById('nm-msg-admin').innerHTML = '';
@@ -5246,12 +5316,12 @@ function nmEscapaHtml(testo) {
 }
 
 async function nmScaricaCSVPhoenix() {
-  if (!nmCommessaCorrente || !nmCartellaCorrente) { alert('❌ Nessuna cartella aperta'); return; }
+  if (!nmCommessaCorrente || !nmCartellaCorrente) { mostraAvviso('❌ Nessuna cartella aperta'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
     if (!doc.exists) return;
     const numeri = (doc.data().cartelle && doc.data().cartelle[nmCartellaCorrente]) || [];
-    if (numeri.length === 0) { alert('⚠️ Nessun numero in questa cartella'); return; }
+    if (numeri.length === 0) { mostraAvviso('⚠️ Nessun numero in questa cartella'); return; }
     
     // ⭐ Scegliamo la dimensione in base alla cartella corrente
     let dimensione = '2'; // Default FILO
@@ -5287,16 +5357,16 @@ async function nmScaricaCSVPhoenix() {
     a.href = url; a.download = nomeFile;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmScaricaTXTPhoenix() {
-  if (!nmCommessaCorrente || !nmCartellaCorrente) { alert('❌ Nessuna cartella aperta'); return; }
+  if (!nmCommessaCorrente || !nmCartellaCorrente) { mostraAvviso('❌ Nessuna cartella aperta'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
     if (!doc.exists) return;
     const numeri = (doc.data().cartelle && doc.data().cartelle[nmCartellaCorrente]) || [];
-    if (numeri.length === 0) { alert('⚠️ Nessun numero in questa cartella'); return; }
+    if (numeri.length === 0) { mostraAvviso('⚠️ Nessun numero in questa cartella'); return; }
     
     let testo = '';
     numeri.forEach(n => { 
@@ -5329,11 +5399,11 @@ async function nmScaricaTXTPhoenix() {
     a.href = url; a.download = nomeFile;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmScaricaTXTSoloNuovi() {
-  if (!nmCommessaCorrente || !nmCartellaCorrente) { alert('❌ Nessuna cartella aperta'); return; }
+  if (!nmCommessaCorrente || !nmCartellaCorrente) { mostraAvviso('❌ Nessuna cartella aperta'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
     if (!doc.exists) return;
@@ -5345,7 +5415,7 @@ async function nmScaricaTXTSoloNuovi() {
     const nuoviNumeri = tuttiNumeri.filter(n => n.stampato !== true);
     
     if (nuoviNumeri.length === 0) { 
-      alert('✅ Nessun numero nuovo da scaricare. Hai già stampato tutto!'); 
+      mostraAvviso('✅ Nessun numero nuovo da scaricare. Hai già stampato tutto!'); 
       return; 
     }
     
@@ -5373,16 +5443,16 @@ async function nmScaricaTXTSoloNuovi() {
     a.href = url; a.download = nomeFile;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmCopiaPerPhoenix() {
-  if (!nmCommessaCorrente || !nmCartellaCorrente) { alert('❌ Nessuna cartella aperta'); return; }
+  if (!nmCommessaCorrente || !nmCartellaCorrente) { mostraAvviso('❌ Nessuna cartella aperta'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
     if (!doc.exists) return;
     const numeri = (doc.data().cartelle && doc.data().cartelle[nmCartellaCorrente]) || [];
-    if (numeri.length === 0) { alert('⚠️ Nessun numero'); return; }
+    if (numeri.length === 0) { mostraAvviso('⚠️ Nessun numero'); return; }
     
     let testi = [];
     if (nmCartellaCorrente === 'filo') {
@@ -5442,7 +5512,7 @@ async function nmCopiaPerPhoenix() {
       }
       
       const cartellaNome = NM_CARTELLE_LABEL[nmCartellaCorrente] || nmCartellaCorrente.toUpperCase();
-      alert(`✅ Copiati ${testi.length} numeri da ${cartellaNome} (Formato ${config.w} x ${config.h}). Ora incolla in Phoenix.`);
+      mostraAvviso(`✅ Copiati ${testi.length} numeri da ${cartellaNome} (Formato ${config.w} x ${config.h}). Ora incolla in Phoenix.`);
       
     } catch (err) {
       // Fallback nel caso il browser blocchi la copia HTML
@@ -5454,18 +5524,18 @@ async function nmCopiaPerPhoenix() {
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      alert(`✅ Copiati ${testi.length} numeri (solo testo).`);
+      mostraAvviso(`✅ Copiati ${testi.length} numeri (solo testo).`);
     }
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 async function nmCopiaFiloFormattato() {
-  if (!nmCommessaCorrente || !nmCartellaCorrente) { alert('❌ Nessuna cartella aperta'); return; }
+  if (!nmCommessaCorrente || !nmCartellaCorrente) { mostraAvviso('❌ Nessuna cartella aperta'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
     if (!doc.exists) return;
     const numeri = (doc.data().cartelle && doc.data().cartelle[nmCartellaCorrente]) || [];
-    if (numeri.length === 0) { alert('⚠️ Nessun numero'); return; }
+    if (numeri.length === 0) { mostraAvviso('⚠️ Nessun numero'); return; }
 
     let testi = numeri.flatMap(n => {
       const testoPulito = formattaTestoNumero(n.testo || '').replace(/^'/, '').trim();
@@ -5488,7 +5558,7 @@ async function nmCopiaFiloFormattato() {
         'text/html': blobHtml, 
         'text/plain': blobPlain 
       })]);
-      alert(`✅ Copiati ${testi.length} numeri in formato FILO Arial 2. Incolla in Phoenix.`);
+      mostraAvviso(`✅ Copiati ${testi.length} numeri in formato FILO Arial 2. Incolla in Phoenix.`);
     } catch (err) {
       // Fallback per testo semplice
       const textarea = document.createElement('textarea');
@@ -5497,9 +5567,9 @@ async function nmCopiaFiloFormattato() {
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      alert(`✅ Copiati ${testi.length} numeri (solo testo).`);
+      mostraAvviso(`✅ Copiati ${testi.length} numeri (solo testo).`);
     }
-  } catch (err) { alert('❌ Errore: ' + err.message); }
+  } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
 // ============================================
@@ -5551,8 +5621,8 @@ function nmCompilaProtocollo(protocollo) {
 // ============================================
 function apriModificaProtocollo(idRichiesta) {
   const richiesta = dati.richieste.find(r => r.id === idRichiesta);
-  if (!richiesta) { alert('❌ Richiesta non trovata'); return; }
-  if (richiesta.tipo !== 'malattia') { alert('⚠️ Il protocollo è solo per le richieste di malattia'); return; }
+  if (!richiesta) { mostraAvviso('❌ Richiesta non trovata'); return; }
+  if (richiesta.tipo !== 'malattia') { mostraAvviso('⚠️ Il protocollo è solo per le richieste di malattia'); return; }
   window._idRichiestaProtocollo = idRichiesta;
   nmCompilaProtocolloModale(richiesta.protocollo || '');
   document.getElementById('modal-protocollo').classList.add('active');
@@ -5669,7 +5739,7 @@ function htmlAvatar(utente, size = 'sm') {
 async function gestisciFileNuovoDipendente(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  if (!file.type.startsWith('image/')) { alert('⚠️ Seleziona un file immagine'); return; }
+  if (!file.type.startsWith('image/')) { mostraAvviso('⚠️ Seleziona un file immagine'); return; }
   try {
     const base64 = await ridimensionaFoto(file);
     window._fotoNuovoDipendenteBase64 = base64;
@@ -5677,7 +5747,7 @@ async function gestisciFileNuovoDipendente(event) {
     if (preview) preview.innerHTML = `<img src="${base64}" alt="foto" />`;
     const btnRimuovi = document.getElementById('dip-foto-rimuovi');
     if (btnRimuovi) btnRimuovi.style.display = 'inline-block';
-  } catch (err) { alert('❌ Errore nel caricamento della foto'); }
+  } catch (err) { mostraAvviso('❌ Errore nel caricamento della foto'); }
 }
 function rimuoviFotoNuovoDipendente() {
   window._fotoNuovoDipendenteBase64 = null;
@@ -5820,7 +5890,7 @@ function generaFotoFinale(callback) {
 
 function apriModaleFoto(username) {
   const utente = dati.utenti.find(u => u.username === username);
-  if (!utente) { alert('❌ Dipendente non trovato'); return; }
+  if (!utente) { mostraAvviso('❌ Dipendente non trovato'); return; }
   window._usernameModaleFoto = username;
   window._fotoModaleBase64 = utente.foto || null;
   const nomeEl = document.getElementById('modal-foto-nome');
@@ -5846,7 +5916,7 @@ function apriModaleFoto(username) {
 async function gestisciFileFoto(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  if (!file.type.startsWith('image/')) { alert('⚠️ Seleziona un file immagine'); return; }
+  if (!file.type.startsWith('image/')) { mostraAvviso('⚠️ Seleziona un file immagine'); return; }
   try {
     const base64 = await ridimensionaFoto(file, 1200);
     window._fotoModaleBase64 = base64;
@@ -5858,11 +5928,11 @@ async function gestisciFileFoto(event) {
     btnRimuovi.style.display = 'inline-block';
     btnSalva.disabled = false;
     caricaImmagineEditor(base64);
-  } catch (err) { alert('❌ Errore nel caricamento'); }
+  } catch (err) { mostraAvviso('❌ Errore nel caricamento'); }
 }
-function rimuoviFotoModale() {
+async function rimuoviFotoModale() {
   if (!window._fotoModaleBase64) return;
-  if (!confirm('Rimuovere la foto di questo dipendente?')) return;
+  if (!(await confermaInApp('Rimuovere la foto di questo dipendente?'))) return;
   window._fotoModaleBase64 = null;
   _editorState.imgNaturalW = 0;
   const imgEl = document.getElementById('foto-editor-img');
@@ -5963,7 +6033,7 @@ function mostraSchermataBenvenuto(utente) {
 // AGGIUNGI REGISTRAZIONE MANUALE (admin)
 // ============================================
 function apriModaleAggiungiRegistrazione() {
-  if (utenteCorrente?.ruolo !== 'admin') { alert('Solo gli amministratori'); return; }
+  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso('Solo gli amministratori'); return; }
   const selDip = document.getElementById('addreg-dipendente');
   selDip.innerHTML = '<option value="">-- Seleziona --</option>';
   dati.utenti.filter(u => u.ruolo === 'dipendente').forEach(u => {
@@ -6162,7 +6232,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix9';
+const APP_VERSION = '2026-fix10';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -6170,12 +6240,13 @@ const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEF
 let _notificheNote = null;
 function mostraToastNotifica(testo) {
   try {
+    document.querySelectorAll('.toast-notifica').forEach((el, i) => { if (i > 0) el.remove(); });
     let toast = document.getElementById('toast-notifica');
     if (!toast) { toast = document.createElement('div'); toast.id = 'toast-notifica'; toast.className = 'toast-notifica'; document.body.appendChild(toast); }
-    toast.textContent = '🔔 ' + testo;
+    toast.textContent = String(testo || '').startsWith('🔔') || /^[✅❌⚠️🗑️]/.test(String(testo || '')) ? String(testo || '') : '🔔 ' + testo;
     toast.classList.add('visibile');
     clearTimeout(toast._timer);
-    toast._timer = setTimeout(() => toast.classList.remove('visibile'), 6000);
+    toast._timer = setTimeout(() => toast.classList.remove('visibile'), 4500);
     toast.onclick = () => { toast.classList.remove('visibile'); if (typeof mostraNotifiche === 'function') mostraNotifiche(); };
   } catch (e) {}
 }
@@ -6297,7 +6368,7 @@ async function _chiediPermessoNotifiche(manuale) {
   const avvisa = (chiave) => {
     if (!manuale) return;
     mostraToastNotifica(t(chiave));
-    alert(t(chiave));
+    mostraAvviso(t(chiave));
   };
   const fine = () => {
     if (btn) { btn.disabled = false; }
@@ -6424,7 +6495,7 @@ async function _chiediPermessoNotifiche(manuale) {
         + (err && err.code ? ', codice: ' + err.code : '')
         + (err && err.message ? ', ' + String(err.message).slice(0, 120) : '') + ']';
       mostraToastNotifica(testo);
-      alert(testo + dettaglio);
+      mostraAvviso(testo + dettaglio);
     }
   } finally {
     if (btn) {
@@ -6515,8 +6586,8 @@ async function mostraDiagnosticaNotifiche() {
 // Prova locale: distingue permesso/SW del telefono da FCM/Cloud Function.
 async function provaNotificaLocale() {
   try {
-    if (!('Notification' in window)) { alert(t('notifiche_non_supportate')); return; }
-    if (Notification.permission !== 'granted') { alert(t('notifiche_bloccate')); return; }
+    if (!('Notification' in window)) { mostraAvviso(t('notifiche_non_supportate')); return; }
+    if (Notification.permission !== 'granted') { mostraAvviso(t('notifiche_bloccate')); return; }
     let reg = _swMessagingReg;
     if (!reg && 'serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
@@ -6528,10 +6599,10 @@ async function provaNotificaLocale() {
     } else {
       new Notification('MEC-ROY — prova', opzioni);
     }
-    alert(t('notifiche_prova_ok'));
+    mostraAvviso(t('notifiche_prova_ok'));
   } catch (err) {
     registraUltimoErroreNotifiche(err, 'prova-locale');
-    alert(t('notifiche_errore') + ' [prova-locale'
+    mostraAvviso(t('notifiche_errore') + ' [prova-locale'
       + (err && err.code ? ', codice: ' + err.code : '')
       + (err && err.message ? ', ' + String(err.message).slice(0, 120) : '') + ']');
   }
@@ -6597,41 +6668,41 @@ function aggiornaPulsantiInstalla() {
 async function installaApp() {
   if (appGiaInstallata()) {
     aggiornaPulsantiInstalla();
-    alert(t('installa_gia'));
+    mostraAvviso(t('installa_gia'));
     return;
   }
   if (_promptInstalla) {
     const prompt = _promptInstalla;
     _promptInstalla = null; // un prompt si usa una volta sola
     try {
-      await prompt.prompt();
+      await prompt.prompt;
       const scelta = await prompt.userChoice;
       if (scelta && scelta.outcome === 'accepted') {
         try { localStorage.setItem(FLAG_APP_INSTALLATA, 'true'); } catch (e) {}
         aggiornaPulsantiInstalla();
-        alert(t('installa_fatta'));
+        mostraAvviso(t('installa_fatta'));
         return;
       }
-      alert(t('installa_istruzioni'));
+      await confermaInApp(t('installa_istruzioni'), 'OK', { pericolo: false, etichettaAnnulla: t('conferma_annulla') });
     } catch (e) {
       // Prompt scaduto/consumato o app già installata da browser.
       console.warn('⚠️ Prompt installazione:', e);
-      alert(t('installa_istruzioni'));
+      await confermaInApp(t('installa_istruzioni'), 'OK', { pericolo: false, etichettaAnnulla: t('conferma_annulla') });
     }
     aggiornaPulsantiInstalla();
     return;
   }
   if (dispositivoIOS()) {
     // Istruzioni sempre visibili: il box nel login non si vede
-    // dall'header interno, quindi alert (e box se siamo al login).
+    // dall'header interno, quindi avviso (e box se siamo al login).
     const box = document.getElementById('installa-ios-istruzioni');
     const loginVisibile = document.getElementById('login-page')
       && document.getElementById('login-page').style.display !== 'none';
     if (box && loginVisibile) box.style.display = 'block';
-    alert(t('installa_ios'));
+    await confermaInApp(t('installa_ios'), 'OK', { pericolo: false, etichettaAnnulla: t('conferma_annulla') });
     return;
   }
-  alert(t('installa_istruzioni'));
+  await confermaInApp(t('installa_istruzioni'), 'OK', { pericolo: false, etichettaAnnulla: t('conferma_annulla') });
 }
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -6931,18 +7002,18 @@ async function inizializzaAutenticazione() {
 // ============================================
 async function migraDatiVecchi() {
   if (typeof utenteCorrente === 'undefined' || !utenteCorrente || utenteCorrente.ruolo !== 'admin') {
-    alert('❌ Solo un admin può migrare'); return;
+    mostraAvviso('❌ Solo un admin può migrare'); return;
   }
-  if (!confirm('MIGRAZIONE DATI\n\nVerranno COPIATI i dati vecchi nelle nuove collezioni.\nGli array in dati/main resteranno come backup.\n\nProcedere?')) return;
+  if (!(await confermaInApp('MIGRAZIONE DATI\n\nVerranno COPIATI i dati vecchi nelle nuove collezioni.\nGli array in dati/main resteranno come backup.\n\nProcedere?', 'Procedi', { pericolo: false }))) return;
 
   const btn = document.getElementById('btn-migra-dati');
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Migrazione...'; }
 
   try {
     const snap = await _dbFirestore().collection('dati').doc('main').get();
-    if (!snap.exists) { alert('❌ dati/main non trovato'); return; }
+    if (!snap.exists) { mostraAvviso('❌ dati/main non trovato'); return; }
     const d = snap.data();
-    if (d.migrazione_fatta === true) { alert('✅ Già migrato in data ' + d.migrazione_data); return; }
+    if (d.migrazione_fatta === true) { mostraAvviso('✅ Già migrato in data ' + d.migrazione_data); return; }
 
     const registrazioni = d.registrazioni || [];
     const richieste = d.richieste || [];
@@ -6993,11 +7064,11 @@ async function migraDatiVecchi() {
       migrazione_conteggi: { registrazioni: contaReg, richieste: contaRich, notifiche: contaNot, utenti: contaUt }
     });
 
-    alert(`✅ MIGRAZIONE COMPLETATA\n\n• ${contaReg} registrazioni\n• ${contaRich} richieste\n• ${contaNot} notifiche\n• ${contaUt} utenti`);
+    mostraAvviso(`✅ MIGRAZIONE COMPLETATA\n\n• ${contaReg} registrazioni\n• ${contaRich} richieste\n• ${contaNot} notifiche\n• ${contaUt} utenti`);
     if (btn) { btn.innerHTML = '<i class="fas fa-check"></i> Migrazione completata'; btn.style.background = '#28a745'; }
   } catch (err) {
     console.error('❌ Errore migrazione:', err);
-    alert('❌ Errore: ' + err.message + '\n\nRiprova. I dati vecchi non sono stati toccati.');
+    mostraAvviso('❌ Errore: ' + err.message + '\n\nRiprova. I dati vecchi non sono stati toccati.');
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-database"></i> MIGRA DATI (admin)'; }
   }
 }
@@ -7393,9 +7464,9 @@ async function attivaBiometrico(username) {
 }
 
 // Disattiva l'impronta
-function disattivaBiometrico() {
+async function disattivaBiometrico() {
   if (!utenteCorrente) return;
-  if (!confirm('Vuoi disattivare l\'accesso con impronta per questo dispositivo?')) return;
+  if (!(await confermaInApp('Vuoi disattivare l\'accesso con impronta per questo dispositivo?'))) return;
   
   localStorage.removeItem(BIO_STORAGE_KEY + utenteCorrente.username);
   if (localStorage.getItem('bio_last_user') === utenteCorrente.username) {
@@ -7404,7 +7475,7 @@ function disattivaBiometrico() {
   
   const btnDisattiva = document.getElementById('btn-disattiva-impronta');
   if (btnDisattiva) btnDisattiva.style.display = 'none';
-  alert('✅ Impronta disattivata.');
+  mostraAvviso('✅ Impronta disattivata.');
   aggiornaUILoginBiometrico();
 }
 
@@ -7537,7 +7608,7 @@ function toggleNotificaSingola() {
 
 async function inviaNotificaManuale() {
   if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') {
-    alert('❌ Solo gli amministratori possono inviare notifiche manuali');
+    mostraAvviso('❌ Solo gli amministratori possono inviare notifiche manuali');
     return;
   }
 
@@ -7571,11 +7642,13 @@ async function inviaNotificaManuale() {
     };
 
     await _dbFirestore().collection('notifiche_manuali_trigger').add(triggerData);
-
-    msgDiv.innerHTML = '<div class="success">✅ Ordine di notifica inviato al server! Le notifiche arriveranno tra pochi secondi.</div>';
-    
-    // Puliamo il campo del messaggio
-    document.getElementById('notifica-messaggio').value = 'Ricordati di registrare le ore! 📝';
+    const destinatari = destinatario === 'singolo'
+      ? [dipendenteScelto]
+      : dati.utenti.filter(u => u.ruolo === 'dipendente').map(u => u.username);
+    for (const username of destinatari) {
+      await aggiungiNotifica(username, 'manuale', '🔔 ' + messaggio, '#');
+    }
+    msgDiv.innerHTML = '<div class="success">✅ Notifica inviata e salvata nella inbox dei destinatari.</div>';
 
   } catch (err) {
     console.error('❌ Errore invio notifica manuale:', err);
