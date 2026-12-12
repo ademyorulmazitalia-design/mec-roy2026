@@ -147,6 +147,80 @@ function emailSintetica(username) {
   return normalizzato + '@' + AUTH_EMAIL_DOMAIN;
 }
 
+// ── Identità registrazioni/richieste (2026-fix9) ──────────────────
+// Firestore salva id come stringa (doc id), il codice locale li crea
+// numerici: senza normalizzazione la stessa registrazione arrivava
+// dal listener realtime (id stringa) E dal push locale (id numero),
+// comparendo due volte in Modifica Ore con totale gonfiato fino al
+// refresh (riga "fantasma" -- Nessuna --). Ora id sempre stringa e
+// ogni inserimento locale è un upsert per id.
+function normalizzaIdDoc(oggetto) {
+  if (oggetto && oggetto.id !== undefined && oggetto.id !== null) oggetto.id = String(oggetto.id);
+  return oggetto;
+}
+function dedupPerId(arr) {
+  const visti = new Map();
+  (arr || []).forEach(x => {
+    if (!x) return;
+    normalizzaIdDoc(x);
+    const chiave = x.id !== undefined && x.id !== null ? String(x.id) : null;
+    if (!chiave) { visti.set(Symbol(), x); return; }
+    if (!visti.has(chiave)) visti.set(chiave, x);
+    else Object.assign(visti.get(chiave), x);
+  });
+  return Array.from(visti.values());
+}
+function upsertPerId(arr, oggetto) {
+  normalizzaIdDoc(oggetto);
+  const idx = arr.findIndex(x => String(x && x.id) === String(oggetto.id));
+  if (idx === -1) arr.push(oggetto); else arr[idx] = { ...arr[idx], ...oggetto };
+  return oggetto;
+}
+function messaggioSovrapposizione(data, esistente) {
+  return t('ore_sovrapposte')
+    .replace('{data}', data || '')
+    .replace('{inizio}', (esistente && esistente.ora_inizio) || '')
+    .replace('{fine}', (esistente && esistente.ora_fine) || '');
+}
+function trovaSovrapposizione(username, data, oraInizio, oraFine, escludiId) {
+  return (dati.registrazioni || []).find(r =>
+    chiaveUtente(r.utente_id || r.username || '') === chiaveUtente(username) &&
+    dataISO(r.data) === dataISO(data) &&
+    tipoRegistrazione(r) === 'lavoro' &&
+    r.ora_inizio && r.ora_fine &&
+    String(r.id) !== String(escludiId == null ? '' : escludiId) &&
+    !(oraFine <= r.ora_inizio || oraInizio >= r.ora_fine)
+  ) || null;
+}
+
+// Conferma in-app (2026-fix9): niente confirm() nativo, che in PWA/
+// automazioni può essere annullato in silenzio facendo sembrare
+// rotti i cestini. Modale compatta, pulsanti grandi da telefono.
+let _risolviConfermaInApp = null;
+function confermaInApp(messaggio, etichettaConferma) {
+  return new Promise(resolve => {
+    const modal = document.getElementById('modal-conferma');
+    if (!modal) { resolve(false); return; }
+    if (_risolviConfermaInApp) _risolviConfermaInApp(false);
+    _risolviConfermaInApp = resolve;
+    document.getElementById('conferma-testo').textContent = messaggio;
+    const btnOk = document.getElementById('conferma-ok');
+    const btnAnnulla = document.getElementById('conferma-annulla');
+    btnOk.textContent = etichettaConferma || t('conferma_elimina');
+    btnAnnulla.textContent = t('conferma_annulla');
+    modal.classList.add('active');
+    setTimeout(() => btnAnnulla.focus(), 50);
+  });
+}
+function rispondiConfermaInApp(valore) {
+  document.getElementById('modal-conferma')?.classList.remove('active');
+  if (_risolviConfermaInApp) _risolviConfermaInApp(!!valore);
+  _risolviConfermaInApp = null;
+}
+function mostraEsitoAzione(testo) {
+  if (typeof mostraToastNotifica === 'function') mostraToastNotifica(testo);
+}
+
 // Messaggi di errore Auth chiari, nella lingua scelta (fallback italiano)
 function messaggioErroreAuth(err) {
   const codice = err && err.code ? err.code : '';
@@ -349,6 +423,7 @@ function _dbFirestore() {
 async function regAggiungi(reg) {
   const id = String(reg.id || (Date.now() * 1000 + Math.floor(Math.random() * 1000)));
   const doc = { ...reg, id };
+  reg.id = id;
   await _dbFirestore().collection('registrazioni').doc(id).set(doc);
   return doc;
 }
@@ -361,8 +436,8 @@ async function regCancella(id) {
 function regAscolta(callback) {
   return _dbFirestore().collection('registrazioni').onSnapshot(snap => {
     const arr = [];
-    snap.forEach(d => arr.push(d.data()));
-    callback(arr);
+    snap.forEach(d => arr.push(normalizzaIdDoc(d.data())));
+    callback(dedupPerId(arr));
   });
 }
 
@@ -370,6 +445,7 @@ function regAscolta(callback) {
 async function richAggiungi(rich) {
   const id = String(rich.id || (Date.now() * 1000 + Math.floor(Math.random() * 1000)));
   const doc = { ...rich, id };
+  rich.id = id;
   await _dbFirestore().collection('richieste').doc(id).set(doc);
   return doc;
 }
@@ -379,8 +455,8 @@ async function richAggiorna(id, datiNuovi) {
 function richAscolta(callback) {
   return _dbFirestore().collection('richieste').onSnapshot(snap => {
     const arr = [];
-    snap.forEach(d => arr.push(d.data()));
-    callback(arr);
+    snap.forEach(d => arr.push(normalizzaIdDoc(d.data())));
+    callback(dedupPerId(arr));
   });
 }
 
@@ -397,8 +473,8 @@ async function notAggiorna(id, datiNuovi) {
 function notAscolta(callback) {
   return _dbFirestore().collection('notifiche').onSnapshot(snap => {
     const arr = [];
-    snap.forEach(d => arr.push(d.data()));
-    callback(arr);
+    snap.forEach(d => arr.push(normalizzaIdDoc(d.data())));
+    callback(dedupPerId(arr));
   });
 }
 
@@ -515,7 +591,7 @@ function unisciLegacy(mainData, target = dati) {
     if (!Array.isArray(legacy)) return;
     const ids = new Set(destinazione.map(x => String(x && x.id)));
     legacy.forEach(x => {
-      if (x && !ids.has(String(x.id))) { destinazione.push(x); ids.add(String(x.id)); }
+      if (x && !ids.has(String(x.id))) { destinazione.push(normalizzaIdDoc(x)); ids.add(String(x.id)); }
     });
   };
   unisci(target.registrazioni, mainData.registrazioni);
@@ -578,11 +654,14 @@ async function caricaDatiInterna() {
       commesse: mainData.commesse || [],
       registrazioni: [], richieste: [], notifiche: [], utenti: []
     };
-    regSnap.forEach(d => nuoviDati.registrazioni.push(d.data()));
-    richSnap.forEach(d => nuoviDati.richieste.push(d.data()));
-    notSnap.forEach(d => nuoviDati.notifiche.push(d.data()));
+    regSnap.forEach(d => nuoviDati.registrazioni.push(normalizzaIdDoc(d.data())));
+    richSnap.forEach(d => nuoviDati.richieste.push(normalizzaIdDoc(d.data())));
+    notSnap.forEach(d => nuoviDati.notifiche.push(normalizzaIdDoc(d.data())));
     utSnap.forEach(d => nuoviDati.utenti.push(profiloDaDocumento(d)));
     unisciLegacy(mainData, nuoviDati);
+    nuoviDati.registrazioni = dedupPerId(nuoviDati.registrazioni);
+    nuoviDati.richieste = dedupPerId(nuoviDati.richieste);
+    nuoviDati.notifiche = dedupPerId(nuoviDati.notifiche);
 
     // Confronto prima della sostituzione: se è tutto identico a
     // quanto già a schermo (cache), entraInApp salta il re-render.
@@ -666,6 +745,9 @@ function attivaAscoltoRealtime() {
     dati.aziende = remoto.aziende || dati.aziende || [];
     dati.commesse = remoto.commesse || dati.commesse || [];
     unisciLegacy(remoto);
+    dati.registrazioni = dedupPerId(dati.registrazioni);
+    dati.richieste = dedupPerId(dati.richieste);
+    dati.notifiche = dedupPerId(dati.notifiche);
     // Snapshot iniziale identico ai dati già a schermo: niente UI.
     if (utenteCorrente && !datiUguali(prima, dati)) aggiornaUIDopoRealtime();
   });
@@ -731,6 +813,7 @@ function aggiornaUIDopoRealtimeInterna() {
   if (id === 'panel-dipendenti' && utenteCorrente.ruolo === 'admin') caricaListaDipendenti();
   if (id === 'panel-commesse' && utenteCorrente.ruolo === 'admin') caricaListaCommesse();
   if (id === 'panel-calendario') caricaCalendario();
+  if (id === 'panel-modifica') caricaRegistrazioniModifica();
 }
 
 // ============================================
@@ -752,18 +835,15 @@ function controllaSovrapposizioni(username, data, ora_inizio, ora_fine, tipo) {
   // 1. Controllo su registrazioni esistenti (lavoro)
   if (ora_inizio && ora_fine) {
     const oreEsistenti = dati.registrazioni.filter(r =>
-      r.utente_id === username &&
-      r.data === data &&
-      r.tipo === 'lavoro' &&
+      chiaveUtente(r.utente_id || r.username || '') === chiaveUtente(username) &&
+      dataISO(r.data) === dataISO(data) &&
+      tipoRegistrazione(r) === 'lavoro' &&
       r.ora_inizio && r.ora_fine &&
       !(ora_fine <= r.ora_inizio || ora_inizio >= r.ora_fine)
     );
     if (oreEsistenti.length > 0) {
       const r = oreEsistenti[0];
-      return {
-        tipo: 'ore',
-        messaggio: `Hai già ore registrate il ${data} dalle ${r.ora_inizio} alle ${r.ora_fine}. Correggi l'orario.`
-      };
+      return { tipo: 'ore', messaggio: messaggioSovrapposizione(data, r), esistente: r };
     }
   }
 
@@ -793,12 +873,14 @@ function controllaSovrapposizioni(username, data, ora_inizio, ora_fine, tipo) {
     if (r.tipo === 'recupero_ore') {
       return {
         tipo: 'richiesta',
-        messaggio: `Hai già una richiesta in attesa per ${r.data} dalle ${r.ora_inizio} alle ${r.ora_fine}. Attendi la risposta dell'admin.`
+        messaggio: t('richiesta_sovrapposta').replace('{data}', r.data)
+          .replace('{inizio}', r.ora_inizio).replace('{fine}', r.ora_fine)
       };
     }
     return {
       tipo: 'richiesta',
-      messaggio: `Hai già una richiesta di ${tipoLabel} dal ${r.data_inizio} al ${r.data_fine}. Correggi le date.`
+      messaggio: t('richiesta_esistente_periodo').replace('{tipo}', tipoLabel)
+        .replace('{inizio}', r.data_inizio).replace('{fine}', r.data_fine)
     };
   }
 
@@ -839,6 +921,25 @@ async function verificaPasswordLegacy(profilo, password) {
   return profilo.password === password;
 }
 
+function _errorePermessiTransitorio(err) {
+  const codice = err && err.code ? err.code : '';
+  return codice === 'permission-denied' || codice === 'firestore/permission-denied'
+    || codice === 'unavailable' || codice === 'firestore/unavailable';
+}
+async function _conRetryPermessi(fn, tentativi = 4) {
+  let ultimoErrore = null;
+  for (let i = 0; i < tentativi; i++) {
+    try { return await fn(); } catch (err) {
+      ultimoErrore = err;
+      if (!_errorePermessiTransitorio(err) || i === tentativi - 1) throw err;
+      // Appena dopo signIn il token può non essere ancora propagato a
+      // Firestore: forza refresh token e riprova con backoff breve.
+      try { if (auth && auth.currentUser) await auth.currentUser.getIdToken(true); } catch (e) {}
+      await new Promise(r => setTimeout(r, 350 * (i + 1)));
+    }
+  }
+  throw ultimoErrore;
+}
 async function leggiProfilo(username) {
   const snap = await _dbFirestore().collection('utenti').doc(username).get();
   if (!snap.exists) return null;
@@ -1309,7 +1410,18 @@ async function login(event) {
     }
 
     if (credenziale) {
-      const profilo = await leggiProfiloPerAuth(credenziale.user, username, { strictHint: true });
+      try { await credenziale.user.getIdToken(true); } catch (e) {}
+      let profilo;
+      try {
+        profilo = await _conRetryPermessi(() =>
+          leggiProfiloPerAuth(credenziale.user, username, { strictHint: true }));
+      } catch (e) {
+        // Mai signOut su permission-denied transitorio: sessione valida,
+        // messaggio accurato e riprova senza distruggere Ricordami.
+        mostraErroreLogin(_errorePermessiTransitorio(e)
+          ? t('auth_errore_permessi') : messaggioErroreAuth(e));
+        return;
+      }
       if (!profilo || profilo.username !== username) {
         await auth.signOut().catch(() => {});
         mostraErroreLogin(t('auth_errore_credenziali'));
@@ -1317,9 +1429,10 @@ async function login(event) {
       }
       let profiloPulito;
       try {
-        profiloPulito = await sincronizzaProfiloAuth(profilo, credenziale.user);
+        profiloPulito = await _conRetryPermessi(() =>
+          sincronizzaProfiloAuth(profilo, credenziale.user));
       } catch (e) {
-        await auth.signOut().catch(() => {});
+        if (!_errorePermessiTransitorio(e)) await auth.signOut().catch(() => {});
         mostraErroreLogin(messaggioErroreAuth(e));
         return;
       }
@@ -1343,7 +1456,16 @@ async function login(event) {
       return;
     }
 
-    const profilo = await leggiProfilo(username);
+    let profilo = null;
+    try {
+      profilo = await leggiProfilo(username);
+    } catch (e) {
+      // Con regole chiuse, senza login il profilo legacy non è
+      // leggibile: se Auth ha rifiutato, quasi sempre è password
+      // errata o account già migrato. Non spaventare con le regole.
+      mostraErroreLogin(t('auth_errore_credenziali'));
+      return;
+    }
     if (!profilo || !(await verificaPasswordLegacy(profilo, password))) {
       mostraErroreLogin(t('auth_errore_credenziali'));
       return;
@@ -2004,17 +2126,9 @@ async function salvaRegistrazione() {
   }
 
   // Controllo anti-sovrapposizione locale
-  const esistente = dati.registrazioni.find(r =>
-    r.utente_id === utenteCorrente.username &&
-    r.data === data &&
-    r.tipo === 'lavoro' &&
-    r.ora_inizio && r.ora_fine &&
-    ((ora_inizio >= r.ora_inizio && ora_inizio < r.ora_fine) ||
-      (ora_fine > r.ora_inizio && ora_fine <= r.ora_fine) ||
-      (ora_inizio <= r.ora_inizio && ora_fine >= r.ora_fine))
-  );
+  const esistente = trovaSovrapposizione(utenteCorrente.username, data, ora_inizio, ora_fine);
   if (esistente) {
-    msg.innerHTML = '<div class="error">❌ Orario in sovrapposizione (' + esistente.ora_inizio + ' - ' + esistente.ora_fine + ')</div>';
+    msg.innerHTML = '<div class="error">❌ ' + messaggioSovrapposizione(data, esistente) + '</div>';
     return;
   }
 
@@ -2065,13 +2179,13 @@ async function salvaRegistrazione() {
       .get();
       
     if (!verificaSnap.empty) {
-      console.log('⚠️ Doppione evitato: registrazione già presente nel database.');
+      msg.innerHTML = '<div class="error">❌ ' + messaggioSovrapposizione(data, nuovaReg) + '</div>';
       _stoSalvandoReg = false;
       return;
     }
 
     await regAggiungi(nuovaReg);
-    if (!dati.registrazioni.some(r => r.id === nuovaReg.id)) dati.registrazioni.push(nuovaReg);
+    upsertPerId(dati.registrazioni, nuovaReg);
     if (!msg.innerHTML.includes('arrotondate')) {
       msg.innerHTML = '<div class="success">✅ Registrazione salvata!</div>';
     }
@@ -2129,7 +2243,7 @@ async function inviaRichiesta() {
       };
 
       await richAggiungi(richiesta);
-      dati.richieste.push(richiesta);
+      upsertPerId(dati.richieste, richiesta);
       await inviaTriggerRichiesta(richiesta);
 
       msg.innerHTML = '<div class="success">✅ Richiesta di recupero ore inviata! Attendi l\'approvazione.</div>';
@@ -2186,7 +2300,7 @@ async function inviaRichiesta() {
     if (tipo === 'malattia') richiesta.protocollo = protocollo;
 
     await richAggiungi(richiesta);
-    dati.richieste.push(richiesta);
+    upsertPerId(dati.richieste, richiesta);
     await inviaTriggerRichiesta(richiesta);
 
     msg.innerHTML = '<div class="success">✅ Richiesta inviata! Attendi la risposta.</div>';
@@ -2443,7 +2557,7 @@ async function approvaRichiesta(id) {
 
     // Commit OK → aggiorna locale
     richiesta.stato = 'approvata';
-    nuoveRegs.forEach(r => { if (!dati.registrazioni.some(x => x.id === r.id)) dati.registrazioni.push(r); });
+    nuoveRegs.forEach(r => upsertPerId(dati.registrazioni, r));
 
     // Trigger push
     if (!isWeekendOggi()) {
@@ -3264,7 +3378,7 @@ async function eliminaDipendente(username) {
     msg += `⚠️ Ha ${regCount} registrazioni e ${richCount} richieste.\nVerranno eliminate.\n\n`;
   }
   msg += 'Procedere?';
-  if (!confirm(msg)) return;
+  if (!(await confermaInApp(msg))) return;
   const utenteDaEliminare = dati.utenti.find(u => u.username === username);
 
   try {
@@ -3298,9 +3412,10 @@ async function eliminaDipendente(username) {
     caricaListaDipendenti();
     caricaSelectDipendentiModifica();
     caricaSelectDipendentiCalendario();
-    alert(utenteDaEliminare && (utenteDaEliminare.authUid || utenteDaEliminare.authMigrato)
-      ? '🗑️ Dipendente eliminato.\n\nNota: il suo account di accesso Firebase va eliminato anche dalla console Firebase (Authentication → Utenti), perché dall\'app non si può cancellare l\'account di un altro utente.'
-      : '🗑️ Dipendente eliminato');
+    mostraEsitoAzione(t('eliminato_dipendente'));
+    if (utenteDaEliminare && (utenteDaEliminare.authUid || utenteDaEliminare.authMigrato)) {
+      alert('🗑️ Dipendente eliminato.\n\nNota: il suo account di accesso Firebase va eliminato anche dalla console Firebase (Authentication → Utenti), perché dall\'app non si può cancellare l\'account di un altro utente.');
+    }
   } catch (err) {
     alert('❌ Errore: ' + err.message);
   }
@@ -3341,10 +3456,13 @@ function caricaRegistrazioniModifica() {
   if (!div) return;
   if (!username || !data) { div.innerHTML = '<p class="text-muted">Seleziona dipendente e data</p>'; return; }
 
-  const registrazioni = dati.registrazioni.filter(r => r.utente_id === username && r.data === data);
+  dati.registrazioni = dedupPerId(dati.registrazioni);
+  const registrazioni = dati.registrazioni.filter(r =>
+    chiaveUtente(r.utente_id || r.username || '') === chiaveUtente(username) &&
+    dataISO(r.data) === dataISO(data));
   if (registrazioni.length === 0) { div.innerHTML = '<p class="text-muted">Nessuna registrazione per questo dipendente in questa data</p>'; return; }
 
-  const totaleGiornata = registrazioni.filter(r => r.tipo === 'lavoro').reduce((s, r) => s + (r.ore || 0), 0);
+  const totaleGiornata = registrazioni.filter(r => tipoRegistrazione(r) === 'lavoro').reduce((s, r) => s + oreRegistrazione(r), 0);
   const isOltre8 = totaleGiornata > 8;
 
   const opzioniCommesse = (dati.commesse || []).map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
@@ -3376,8 +3494,8 @@ function caricaRegistrazioniModifica() {
       <option value="recupero_ore"${tipoCorrente === 'recupero_ore' ? ' selected' : ''}>Recupero ore</option>
     </select></td>`;
     html += `<td><input type="text" id="mod-desc-${r.id}" value="${(r.descrizione || '').replace(/"/g, '&quot;')}" class="edit-input" /></td>`;
-    html += `<td><button class="btn-success" onclick="salvaModifica(${r.id})" style="margin-right:5px;"><i class="fas fa-save"></i></button>`;
-    html += `<button class="btn-danger" onclick="eliminaRegistrazione(${r.id})"><i class="fas fa-trash"></i></button></td>`;
+    html += `<td><button class="btn-success" onclick="salvaModifica(\'${r.id}\')" style="margin-right:5px;"><i class="fas fa-save"></i></button>`;
+    html += `<button class="btn-danger" onclick="eliminaRegistrazione(\'${r.id}\')"><i class="fas fa-trash"></i></button></td>`;
     html += '</tr>';
 
     if (commessa) {
@@ -3410,8 +3528,11 @@ async function salvaModifica(id) {
   const nuovaDesc = document.getElementById('mod-desc-' + id).value.trim();
 
   if (nuovoTipo === 'lavoro' || nuovoTipo === 'recupero_ore') {
+    if (!nuovaCommessa) { alert('❌ ' + t('commessa_obbligatoria')); return; }
     if (!nuovaInizio || !nuovaFine) { alert('❌ Inserisci ora inizio e ora fine'); return; }
     if (nuovaInizio >= nuovaFine) { alert('❌ L\'ora fine deve essere dopo l\'ora inizio'); return; }
+    const sovrapposta = trovaSovrapposizione(registro.utente_id, registro.data, nuovaInizio, nuovaFine, registro.id);
+    if (sovrapposta) { alert('❌ ' + messaggioSovrapposizione(registro.data, sovrapposta)); return; }
   }
 
   const datiNuovi = {
@@ -3439,15 +3560,17 @@ async function salvaModifica(id) {
 }
 
 async function eliminaRegistrazione(id) {
-  if (!confirm('Eliminare questa registrazione?')) return;
+  const reg = dati.registrazioni.find(r => String(r.id) === String(id));
+  const dettaglio = reg ? ` ${reg.data || ''} ${reg.ora_inizio || ''}-${reg.ora_fine || ''}` : '';
+  if (!(await confermaInApp(t('conferma_elimina_registrazione') + dettaglio))) return;
   try {
     await regCancella(id);
-    dati.registrazioni = dati.registrazioni.filter(r => r.id !== id);
+    dati.registrazioni = dati.registrazioni.filter(r => String(r.id) !== String(id));
     caricaRegistrazioniModifica();
     caricaCalendario();
-    alert('🗑️ Registrazione eliminata');
+    mostraEsitoAzione(t('eliminata_registrazione'));
   } catch (err) {
-    alert('❌ Errore: ' + err.message);
+    alert('❌ ' + t('errore_eliminazione') + ': ' + err.message);
   }
 }
 
@@ -5847,7 +5970,7 @@ function apriModaleAggiungiRegistrazione() {
     selDip.innerHTML += `<option value="${u.username}">${u.nome} ${u.cognome} (${u.username})</option>`;
   });
   const selComm = document.getElementById('addreg-commessa');
-  selComm.innerHTML = '<option value="">-- Nessuna --</option>';
+  selComm.innerHTML = '<option value="">-- Seleziona commessa * --</option>';
   (dati.commesse || []).forEach(c => { selComm.innerHTML += `<option value="${c.id}">${c.nome}</option>`; });
   document.getElementById('addreg-data').value = new Date().toISOString().split('T')[0];
   document.getElementById('addreg-ora-inizio').value = '';
@@ -5877,6 +6000,7 @@ async function salvaRegistrazioneManuale() {
   if (!data) { msg.innerHTML = '<div class="error">❌ Inserisci la data</div>'; return; }
   if (!oraInizio || !oraFine) { msg.innerHTML = '<div class="error">❌ Inserisci ora inizio e fine</div>'; return; }
   if (oraInizio >= oraFine) { msg.innerHTML = '<div class="error">❌ L\'ora fine deve essere dopo l\'ora inizio</div>'; return; }
+  if (!commessaId) { msg.innerHTML = '<div class="error">❌ ' + t('commessa_obbligatoria') + '</div>'; return; }
   if (!descrizione) { msg.innerHTML = '<div class="error">❌ Inserisci una descrizione</div>'; return; }
 
   const [h1, m1] = oraInizio.split(':').map(Number);
@@ -5884,12 +6008,10 @@ async function salvaRegistrazioneManuale() {
   const oreLavorate = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
   if (oreLavorate <= 0 || oreLavorate > 24) { msg.innerHTML = '<div class="error">❌ Ore non valide</div>'; return; }
 
-  const sovrapposta = dati.registrazioni.some(r =>
-    r.utente_id === username && r.data === data && r.tipo === 'lavoro' &&
-    r.ora_inizio && r.ora_fine && !(oraFine <= r.ora_inizio || oraInizio >= r.ora_fine)
-  );
+  const sovrapposta = trovaSovrapposizione(username, data, oraInizio, oraFine);
   if (sovrapposta) {
-    if (!confirm('⚠️ Esiste già una registrazione in questa fascia oraria.\nVuoi aggiungerla comunque?')) return;
+    msg.innerHTML = '<div class="error">❌ ' + messaggioSovrapposizione(data, sovrapposta) + '</div>';
+    return;
   }
 
   const nuova = {
@@ -5901,7 +6023,8 @@ async function salvaRegistrazioneManuale() {
   };
   try {
     await regAggiungi(nuova);
-    dati.registrazioni.push(nuova);
+    upsertPerId(dati.registrazioni, nuova);
+    dati.registrazioni = dedupPerId(dati.registrazioni);
     msg.innerHTML = '<div class="success">✅ Registrazione creata!</div>';
     setTimeout(() => {
       chiudiModaleAggiungiReg();
@@ -6039,7 +6162,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix8';
+const APP_VERSION = '2026-fix9';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -6708,7 +6831,7 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
       && (!hint || bioHint === hint)
       && localStorage.getItem(BIO_STORAGE_KEY + bioHint);
     if (!improntaDaVerificare) caricaDati();
-    const profilo = await leggiProfiloPerAuth(user, hint);
+    const profilo = await _conRetryPermessi(() => leggiProfiloPerAuth(user, hint));
     if (!profilo) {
       // MAI signOut qui: all'avvio, con rete debole/offline, Firestore
       // può rispondere vuoto dalla cache e il profilo sembra mancare.
@@ -6738,7 +6861,9 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
   } catch (err) {
     console.error('❌ Ripristino sessione fallito:', err);
     const codice = err && err.code ? err.code : '';
-    const sessioneNonValida = ['permission-denied', 'firestore/permission-denied',
+    // permission-denied NON è sessione invalida: può essere token non
+    // ancora propagato. Mai cancellare cache/signOut per questo.
+    const sessioneNonValida = [
       'auth/invalid-credential', 'auth/user-not-found', 'auth/user-disabled',
       'auth/invalid-user-token', 'auth/user-token-expired'].includes(codice);
     if (sessioneNonValida) {

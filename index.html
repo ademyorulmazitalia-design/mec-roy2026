@@ -93,10 +93,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix8" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix9" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix8" />
+    <link rel="stylesheet" href="style.css?v=2026-fix9" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -107,7 +107,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix8"></script>
+  <script defer src="lingue.js?v=2026-fix9"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -1355,6 +1355,19 @@
   </div>
 </div>
 
+<!-- ===== MODALE CONFERMA IN-APP (2026-fix9) ===== -->
+<div id="modal-conferma" class="modal" role="dialog" aria-modal="true" aria-labelledby="conferma-testo">
+  <div class="modal-content modal-conferma-content">
+    <div class="modal-body">
+      <p id="conferma-testo" class="conferma-testo"></p>
+      <div class="conferma-azioni">
+        <button type="button" id="conferma-annulla" class="btn-conferma-annulla" onclick="rispondiConfermaInApp(false)">Annulla</button>
+        <button type="button" id="conferma-ok" class="btn-conferma-ok" onclick="rispondiConfermaInApp(true)">Elimina</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== MODALE AGGIUNGI REGISTRAZIONE MANUALE ===== -->
 <div id="modal-aggiungi-reg" class="modal">
   <div class="modal-content" style="max-width:500px;">
@@ -1384,7 +1397,7 @@
         </div>
       </div>
       <div class="form-group">
-        <label><i class="fas fa-briefcase"></i> Commessa</label>
+        <label><i class="fas fa-briefcase"></i> Commessa *</label>
         <select id="addreg-commessa">
           <option value="">-- Seleziona --</option>
         </select>
@@ -1410,7 +1423,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix8"></script>
+<script defer src="script.js?v=2026-fix9"></script>
 
 </body>
 </html>

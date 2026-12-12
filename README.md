@@ -214,3 +214,11 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Totale mese disegnato insieme alla tabella Calendario (prima inserito dopo 50ms, spingeva giù i valori); scroll orizzontale del calendario preservato nei re-render; tab, filtri e scroll pagina preservati quando i dati cambiano davvero.
 - Indicatore "Aggiornamento…" mostrato solo se l'aggiornamento dura più di circa 800ms: nei refresh normali non compare nemmeno. Errori sempre immediati.
 - Cifre tabulari e spazi riservati per badge, totale mese, celle calendario e pulsanti header; niente transizioni/animazioni sui valori; pulsanti Attiva notifiche/Diagnostica/Installa/impronta decisi subito, non all'evento load.
+
+## Anomalie registrazioni/login/cancellazioni (2026-fix9)
+- Doppioni e sovrapposizioni (Registra Ore, Recupero Ore, aggiunta manuale admin e Modifica Ore) vengono bloccati con messaggio chiaro tradotto in 6 lingue con data e orari già presenti; mai più blocco in silenzio né confirm nativo per aggiungere comunque.
+- Riga doppione fantasma in Modifica Ore corretta: gli id registrazione/richiesta sono normalizzati a stringa ovunque e gli inserimenti locali sono upsert per id (prima listener realtime con id stringa + push locale con id numero mostravano la stessa registrazione due volte, totale gonfiato fino al refresh).
+- Login più robusto: dopo signIn si attende/aggiorna il token e le letture profilo con permission-denied transitorio vengono ritentate con backoff, senza signOut distruttivo; password errata/account già migrato non mostra più il messaggio fuorviante sulle regole Firestore. Ripristino sessione: permission-denied non è più trattato come sessione invalida.
+- Cancellazione registrazione/dipendente con conferma in-app compatta (niente confirm() nativo annullabile in silenzio in PWA), esito chiaro e lista aggiornata subito.
+- Commessa obbligatoria anche per aggiunta manuale admin e modifica registrazione lavoro/recupero, come per il dipendente. Regola ore mattutine dopo le 13:00 invariata.
+- Cache-busting `?v=2026-fix9`, cache service worker `mecroy-cache-v18-fix9`.
