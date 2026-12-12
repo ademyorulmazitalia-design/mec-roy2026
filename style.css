@@ -4805,7 +4805,7 @@ td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 
   }
   .form-group textarea { min-height: 64px !important; }
   .form-row { flex-direction: row; flex-wrap: wrap; gap: 8px !important; }
-  .form-row .form-group { flex: 1 1 140px; min-width: 0; width: auto; }
+  .form-row .form-group { flex: 1 1 108px; min-width: 0; width: auto; }
   input.smart-time { font-size: 1.15em; min-height: 44px; }
   .btn-primary, .btn-secondary, .btn-info, .btn-danger, .btn-warning,
   .btn-success, .btn-approva, .btn-rifiuta, .btn-stampato,
@@ -5009,3 +5009,149 @@ td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 
 @media (max-width: 768px) {
   .form-row > button { align-self: flex-end; }
 }
+
+/* ============================================================
+   TELEFONO: PICCOLO, BELLO, COMODO (2026-small1)
+   Tutte le schermate mobile compatte ed eleganti: poco scroll,
+   spaziature armoniose, verde petrolio, niente schiacciamenti.
+   ============================================================ */
+@media (max-width: 768px) {
+  body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  .container {
+    padding: 10px !important; border-radius: 18px;
+    border: 1px solid rgba(0,105,92,.10);
+    box-shadow: 0 10px 30px rgba(0,77,64,.10);
+  }
+  header { padding-bottom: 6px !important; margin-bottom: 6px !important; }
+  .logout-row { margin-bottom: 6px !important; }
+  .tabs { gap: 4px !important; padding-bottom: 5px !important; margin-bottom: 6px !important; }
+  .tab, .dropdown-btn {
+    min-height: 31px !important; padding: 4px 3px !important;
+    border-radius: 9px !important; background: #eef5f3;
+    border: 1px solid rgba(0,105,92,.10) !important;
+    font-size: .74em !important; font-weight: 600;
+  }
+  .tab.active, .dropdown-btn.active {
+    background: linear-gradient(180deg,#00917d,#00695C) !important;
+    color: #fff !important; border-color: #005e51 !important;
+    box-shadow: 0 3px 8px rgba(0,105,92,.28);
+  }
+  .dropdown-menu { border-radius: 12px; padding: 4px; box-shadow: 0 12px 28px rgba(0,0,0,.18); }
+  .dropdown-item { min-height: 31px !important; padding: 5px 9px !important; border-radius: 8px; font-size: .8em !important; }
+  .panel h2 { font-size: 1rem !important; margin: 2px 0 3px !important; letter-spacing: -.01em; }
+  .panel h2 i { color: #00796b; }
+  .panel h3 { font-size: .92em !important; margin: 10px 0 6px !important; }
+  .subtitle { font-size: .78em !important; margin: 0 0 8px !important; color: #6b7d78; }
+  .form-card {
+    padding: 10px !important; margin-bottom: 10px !important; border-radius: 14px !important;
+    border: 1px solid rgba(0,105,92,.12) !important;
+    box-shadow: 0 4px 14px rgba(0,77,64,.06);
+  }
+  .form-row:not([style*="display:none"]):not([style*="display: none"]) { display: flex !important; flex-wrap: wrap; gap: 7px !important; }
+  .form-row .form-group { flex: 1 1 108px; min-width: 0; width: auto; }
+  .form-row > button { align-self: end; height: 34px; }
+  .form-group { margin-bottom: 7px !important; min-width: 0; }
+  .form-group label {
+    font-size: .72em !important; margin-bottom: 2px !important;
+    font-weight: 700; letter-spacing: .02em; color: #47635c;
+  }
+  .form-group label i { width: 14px; color: #00917d; }
+  .form-group input, .form-group select, .form-group textarea,
+  .filtro-group input, .filtro-group select, .edit-input {
+    min-height: 34px !important; padding: 5px 8px !important;
+    border-radius: 9px !important; border: 1px solid #cfdfda !important;
+    font-size: 15px !important; line-height: 1.2 !important; min-width: 0;
+  }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+    border-color: #00917d !important; box-shadow: 0 0 0 3px rgba(0,145,125,.16) !important; outline: none;
+  }
+  .form-group textarea { min-height: 46px !important; }
+  .btn-primary, .btn-secondary, .btn-info, .btn-danger, .btn-warning,
+  .btn-success, .btn-approva, .btn-rifiuta, .btn-stampato,
+  .btn-azioni-richiesta, .btn-foto-dip {
+    min-height: 32px !important; padding: 5px 10px !important;
+    border-radius: 9px !important; font-size: .8em !important; font-weight: 600;
+  }
+  .btn-lg { min-height: 37px !important; padding: 7px 12px !important; font-size: .88em !important; border-radius: 10px !important; }
+  .badge, .user-badge .badge { font-size: .7em !important; padding: 2px 7px !important; border-radius: 999px; }
+  .table-wrapper { margin: 6px 0 !important; border-radius: 10px; }
+  th, td { padding: 3px 4px !important; }
+  .richiesta-card, .notifica-item, .filtri-commessa { padding: 9px !important; border-radius: 12px !important; margin-bottom: 7px !important; }
+  .filtro-group { margin-bottom: 6px !important; }
+  .filtro-group label { font-size: .72em !important; margin-bottom: 2px !important; }
+  .commesse-menu { gap: 8px !important; margin-top: 8px !important; }
+  .commessa-menu-box { padding: 14px 10px !important; border-radius: 14px !important; }
+  .nm-commessa-header { min-height: 40px !important; padding: 7px 9px !important; border-radius: 11px; }
+  .nm-cartella { min-height: 58px !important; padding: 7px 3px !important; border-radius: 12px !important; }
+  .modal { padding: 8px !important; }
+  .modal-content, .modal-dettaglio-commessa-content, .nm-popup-content { border-radius: 16px !important; }
+  .modal-header { padding: 9px 11px !important; }
+  .modal-body { padding: 10px !important; }
+  .login-box { padding: 4px 2px !important; }
+  .login-header, .logo-container { margin-bottom: 6px !important; }
+  .logo-img { width: min(78px,36vw) !important; max-height: 58px !important; }
+  .azienda-nome { font-size: 1.08em !important; margin: 2px 0 !important; }
+  .login-box input { min-height: 37px !important; padding: 7px 10px !important; margin-bottom: 7px !important; border-radius: 10px !important; }
+  #login-page .login-box button:not(.btn-numeri-mancanti):not(.btn-usa-password):not(.btn-impronta-login-small),
+  #login-page .btn-impronta-login-small, .btn-numeri-mancanti, .btn-usa-password {
+    min-height: 37px !important; padding: 7px 10px !important; border-radius: 10px !important; font-size: .9em !important;
+  }
+  .ricordami-label { min-height: 26px !important; font-size: .8em !important; margin: 2px 0 6px !important; }
+
+  /* --- Calendario: filtri compatti --- */
+  #panel-calendario .cal-vista-selector {
+    display: flex; gap: 3px !important; padding: 3px !important; margin: 0 0 7px !important;
+    background: #e7f1ee !important; border: 1px solid rgba(0,105,92,.12) !important; border-radius: 11px !important;
+  }
+  #panel-calendario .vista-radio {
+    flex: 1 1 0; min-width: 0; width: auto; min-height: 31px !important;
+    padding: 4px 6px !important; font-size: .8em !important; border: none !important;
+    border-radius: 8px !important; background: transparent; box-shadow: none;
+  }
+  #panel-calendario .vista-radio:has(input[type="radio"]:checked) {
+    background: linear-gradient(180deg,#00917d,#00695C) !important;
+    box-shadow: 0 3px 8px rgba(0,105,92,.30);
+  }
+  #panel-calendario .cal-filtri-card { padding: 8px !important; margin-bottom: 8px !important; }
+  #panel-calendario .cal-filtri-row {
+    display: grid !important; grid-template-columns: 1.12fr .88fr; gap: 6px !important;
+  }
+  #panel-calendario .cal-filtri-row .form-group {
+    display: flex; align-items: center; gap: 5px; margin: 0 !important; min-width: 0;
+  }
+  #panel-calendario #cal-filtro-dipendente[style*="display: block"] { display: flex !important; }
+  #panel-calendario .cal-filtri-row .form-group label {
+    flex: 0 0 auto; width: auto; margin: 0 !important; font-size: .7em !important; white-space: nowrap;
+  }
+  #panel-calendario .cal-filtri-row .form-group label i { width: 12px; }
+  #panel-calendario .cal-filtri-row select, #panel-calendario .cal-filtri-row input {
+    flex: 1 1 0; width: 0; min-width: 0; min-height: 32px !important; height: 32px;
+    padding: 3px 6px !important; font-size: 14px !important;
+  }
+  #panel-calendario .cal-filtri-row > button {
+    height: 32px; min-height: 32px !important; align-self: center;
+    padding: 4px 8px !important; font-size: .8em !important; white-space: nowrap;
+  }
+  .box-totale-mese {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px;
+    padding: 6px 10px !important; margin-bottom: 8px !important; border-radius: 11px !important;
+  }
+  .box-totale-mese h4 { font-size: .8em !important; margin: 0 !important; }
+  .box-totale-mese p { font-size: .98em !important; margin: 0 !important; }
+  #calendario-output > h4 { font-size: .92em !important; margin: 4px 0 5px !important; }
+  .legenda, .legenda-calendario-compatta {
+    font-size: .72em !important; gap: 4px 9px !important; padding: 6px 8px !important;
+    margin-bottom: 7px !important; border-radius: 10px;
+  }
+  .calendario-dettagliato-info { padding: 8px 10px !important; margin-bottom: 8px !important; border-radius: 11px; }
+  .giorno-dettaglio { margin-bottom: 7px !important; border-radius: 11px; }
+  .giorno-dettaglio-header { padding: 6px 9px !important; }
+}
+@media (max-width: 359px) {
+  #panel-calendario .cal-filtri-row { grid-template-columns: 1.05fr .95fr; gap: 5px !important; }
+  #panel-calendario .cal-filtri-row .form-group { gap: 3px; }
+  #panel-calendario .cal-filtri-row .form-group label i { display: none; }
+  .tab, .dropdown-btn { font-size: .7em !important; }
+}
+.dark-mode .tab, .dark-mode .dropdown-btn { background: rgba(255,255,255,.06); }
+.dark-mode #panel-calendario .cal-vista-selector { background: rgba(255,255,255,.07) !important; }

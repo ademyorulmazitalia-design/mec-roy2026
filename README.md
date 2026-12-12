@@ -166,3 +166,6 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Calendario: match registrazioni/dipendente robusto a maiuscole, spazi, accenti e formati data diversi; le ore con `richiesta_id` non vengono più escluse se sono le uniche del giorno (deduplicati solo i doppioni veri); eventuali registrazioni legacy in `dati/main` vengono unite a quelle in collezione; totale mese coerente con le celle.
 - `salvaDati` non cancella più gli array legacy di registrazioni/richieste/notifiche (backup), solo quello utenti con le vecchie password.
 - Grafica mobile più piccola, vicino all'originale; colonna nome dipendente fissa nel calendario, apertura sulla settimana corrente, filtri che aggiornano subito.
+
+## Telefono piccolo e bello (2026-small1)
+- Tutte le schermate mobile compattate e rifinite: schede con bordi/ombre leggere, tab e selettore vista a pillola verde petrolio, titoli/etichette/input/pulsanti ridotti, form a due colonne, filtri Calendario in griglia 2x2 con etichette inline, totale mese su una riga. Poco scroll, niente overflow da 320px.
