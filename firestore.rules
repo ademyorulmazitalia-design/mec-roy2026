@@ -34,10 +34,15 @@ service cloud.firestore {
     }
 
     // ---- Dati generali (aziende e commesse) ----
+    // Lettura separata dalla scrittura: in lettura request.resource
+    // è null, quindi documentoValido() non va mai chiamato lì,
+    // altrimenti Firestore nega anche le letture agli autenticati.
     match /dati/{documento} {
-      allow read, write: if autenticato()
+      allow read: if autenticato() && documento == 'main';
+      allow create, update: if autenticato()
         && documento == 'main'
-        && (request.method == 'delete' || documentoValido());
+        && documentoValido();
+      allow delete: if autenticato() && documento == 'main';
     }
 
     // ---- Profili utente (mai password) ----
@@ -54,18 +59,21 @@ service cloud.firestore {
 
     // ---- Dati di lavoro ----
     match /registrazioni/{id} {
-      allow read, write: if autenticato()
-        && (request.method == 'delete' || documentoValido());
+      allow read: if autenticato();
+      allow create, update: if autenticato() && documentoValido();
+      allow delete: if autenticato();
     }
 
     match /richieste/{id} {
-      allow read, write: if autenticato()
-        && (request.method == 'delete' || documentoValido());
+      allow read: if autenticato();
+      allow create, update: if autenticato() && documentoValido();
+      allow delete: if autenticato();
     }
 
     match /notifiche/{id} {
-      allow read, write: if autenticato()
-        && (request.method == 'delete' || documentoValido());
+      allow read: if autenticato();
+      allow create, update: if autenticato() && documentoValido();
+      allow delete: if autenticato();
     }
 
     // ---- Trigger per le Cloud Function (solo creazione) ----
