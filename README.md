@@ -6,6 +6,17 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Tab admin complete e azioni Numeri Mancanti (2026-fix28)
+
+Corrette insieme due sparizioni collegate al ritorno da Numeri Mancanti
+aperto dal login: (1) Condividi/Ho stampato admin ricordato, con verifica
+profilo Auth senza entrare nella main; (2) GESTIONE e OPERATIVITA, i cui
+pulsanti interni restavano nascosti e lasciavano solo Calendario/Numeri
+Mancanti. Ora le tab per ruolo vengono ripristinate a ogni ingresso e
+cambio tab: admin sempre tab complete, dipendente senza GESTIONE/
+OPERATIVITA, Numeri Mancanti pubblico invariato. Cache-busting
+`?v=2026-fix28`, cache service worker `mecroy-cache-v37-fix28`.
+
 ## Condividi e Ho stampato admin ricordato (2026-fix27)
 
 Aprendo Numeri Mancanti dalla schermata di login con sessione admin

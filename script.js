@@ -1223,6 +1223,7 @@ function configuraEMostraMain(profilo, opzioni = {}) {
   salvaSessione(utenteCorrente.username);
   caricaLinguaSalvata(utenteCorrente.username);
   _nmApertoSenzaLogin = false;
+  _nmProfiloVerificato = utenteCorrente;
   const btnLogout = document.querySelector('.btn-logout');
   if (btnLogout) {
     const logoutHtml = '<i class="fas fa-sign-out-alt"></i> Logout';
@@ -1325,6 +1326,7 @@ async function entraInApp(profilo, opzioni = {}) {
       if (daLista) Object.assign(daLista, utenteCorrente);
       aggiornaBadgeRichieste();
       aggiornaBadgeNotifiche();
+      ripristinaTabPerRuolo(utenteCorrente);
     } else {
       configuraEMostraMain(profilo, {
         animazione: opzioni.animazione && !eraDaCache,
@@ -1559,15 +1561,30 @@ async function login(event) {
   }
 }
 
+// Visibilita tab per ruolo (2026-fix28). Numeri Mancanti dal login
+// nasconde tutte le .tab, inclusi i pulsanti dentro GESTIONE e
+// OPERATIVITA: senza ripristinarli, all'admin restavano solo
+// Calendario/Numeri Mancanti. Questo helper e' idempotente e viene
+// richiamato a ogni ingresso/showTab, cosi' le tab admin non spariscono
+// a refresh o tornando da Numeri Mancanti.
+function ripristinaTabPerRuolo(utente) {
+  if (!utente) return;
+  const isAdmin = utente.ruolo === 'admin';
+  const set = (id, display) => { const el = document.getElementById(id); if (el) el.style.display = display; };
+  set('tab-registra', isAdmin ? 'none' : 'inline-block');
+  set('tab-richiedi', isAdmin ? 'none' : 'inline-block');
+  set('dropdown-gestione', isAdmin ? 'inline-block' : 'none');
+  set('dropdown-operativita', isAdmin ? 'inline-block' : 'none');
+  document.querySelectorAll('#dropdown-gestione .dropdown-btn, #dropdown-operativita .dropdown-btn')
+    .forEach(el => { el.style.display = 'inline-block'; });
+  set('tab-calendario', 'inline-block');
+  set('tab-numeri-mancanti', 'inline-block');
+}
+
 // Estrae la logica di configurazione UI (usata anche dal login biometrico)
 function configuraUIUtente(utente) {
+  ripristinaTabPerRuolo(utente);
   if (utente.ruolo === 'admin') {
-    document.getElementById('tab-registra').style.display = 'none';
-    document.getElementById('tab-richiedi').style.display = 'none';
-    document.getElementById('dropdown-gestione').style.display = 'inline-block';
-    document.getElementById('dropdown-operativita').style.display = 'inline-block';
-    document.getElementById('tab-calendario').style.display = 'inline-block';
-    document.getElementById('tab-numeri-mancanti').style.display = 'inline-block';
     document.getElementById('cal-filtro-dipendente').style.display = 'block';
     document.getElementById('btn-password').style.display = 'flex';
     document.getElementById('azienda-container').style.display = 'inline-block';
@@ -1582,12 +1599,6 @@ function configuraUIUtente(utente) {
     aggiornaBadgeRichieste();
     showTab('calendario');
   } else {
-    document.getElementById('tab-registra').style.display = 'inline-block';
-    document.getElementById('tab-richiedi').style.display = 'inline-block';
-    document.getElementById('dropdown-gestione').style.display = 'none';
-    document.getElementById('dropdown-operativita').style.display = 'none';
-    document.getElementById('tab-calendario').style.display = 'inline-block';
-    document.getElementById('tab-numeri-mancanti').style.display = 'inline-block';
     document.getElementById('cal-filtro-dipendente').style.display = 'none';
     document.getElementById('btn-password').style.display = 'flex';
     document.getElementById('azienda-container').style.display = 'none';
@@ -1740,6 +1751,7 @@ function inizializzaAppPerUtente(utente) {
 // SHOW TAB
 // ============================================
 function showTab(tab) {
+  if (utenteCorrente) ripristinaTabPerRuolo(utenteCorrente);
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.dropdown-btn').forEach(b => b.classList.remove('active'));
@@ -5191,7 +5203,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix27',
+      creato_il: adesso.toISOString(), app: '2026-fix28',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5204,7 +5216,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix27',
+      creato_il: adesso.toISOString(), app: '2026-fix28',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5223,7 +5235,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix27',
+      creato_il: adesso.toISOString(), app: '2026-fix28',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5235,7 +5247,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix27\n` +
+    `Versione app: 2026-fix28\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -5365,7 +5377,7 @@ async function eseguiBackup() {
 // NUMERI MANCANTI
 // ============================================
 
-// ── Admin ricordato in Numeri Mancanti (2026-fix27) ───────────────
+// ── Admin ricordato in Numeri Mancanti (2026-fix28) ───────────────
 // Aprendo Numeri Mancanti dal login, il ripristino completo viene
 // saltato per non entrare nella main: prima utenteCorrente restava
 // vuoto e Condividi/Ho stampato sparivano anche all'admin ricordato.
@@ -7045,7 +7057,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix27';
+const APP_VERSION = '2026-fix28';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
