@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Splash logo apertura (2026-fix32)
+
+All'apertura fredda dell'app compare per 1 secondo una schermata pulita
+con logo MEC-ROY grande al centro e scritta "MEC-ROY srls", poi login o
+app gia' caricati sotto. Solo prima apertura della sessione
+(sessionStorage): niente splash a refresh interno, reload o
+back/forward, e il caricamento sotto non viene bloccato. Cache-busting
+`?v=2026-fix32`, cache service worker `mecroy-cache-v41-fix32`.
+
 ## Refresh senza ritorno al login (2026-fix31)
 
 Corretto il ritorno alla schermata di login al refresh con Ricordami
