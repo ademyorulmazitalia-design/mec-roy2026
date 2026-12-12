@@ -3540,7 +3540,7 @@ async function esportaPDF() {
   const sezioneMalattieHTML = costruisciSezioneMalattie(mese, anno);
   if (!content || content.trim() === '') { mostraAvviso('⚠️ Prima genera il report nel calendario'); return; }
 
-  const logoHTML = '<img src="images/logo.png" alt="MEC-ROY" class="logo-tabella-ore" width="250" height="184">';
+  const logoHTML = '<img src="images/logo.png" alt="MEC-ROY" class="logo-tabella-ore" width="220" height="162"><div class="nome-azienda-tabella-ore">MEC-ROY srls</div>';
   const meseAnnoLabel = `${t('mese_' + mese).toUpperCase()} ${anno}`;
 
   const btnEsporta = document.querySelector('#panel-calendario button.btn-primary');
@@ -3552,9 +3552,9 @@ async function esportaPDF() {
   container.innerHTML = `
     <style>
       .intestazione-report { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:12px; margin-bottom:15px; border-bottom:3px solid #00695C; }
-      .intestazione-sinistra { display:flex; align-items:center; gap:10px; flex:0 0 270px; width:270px; min-height:150px; }
-      .intestazione-sinistra .logo-tabella-ore { width:250px !important; height:auto !important; max-width:250px !important; max-height:184px !important; object-fit:contain; display:block; }
-      .intestazione-sinistra h2 { color:#00695C; margin:0; font-size:18px; }
+      .intestazione-sinistra { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; flex:0 0 240px; width:240px; min-height:150px; text-align:center; }
+      .intestazione-sinistra .logo-tabella-ore { width:220px !important; height:auto !important; max-width:220px !important; max-height:162px !important; object-fit:contain; display:block; }
+      .intestazione-sinistra .nome-azienda-tabella-ore { color:#00695C; font-size:22px; font-weight:700; letter-spacing:1.2px; line-height:1.1; white-space:nowrap; }
       .intestazione-centro { flex:1; text-align:center; align-self:center; }
       .intestazione-centro .mese-grande { font-size:20px; font-weight:700; color:#00695C; letter-spacing:1px; }
       .intestazione-destra { text-align:right; font-size:10px; color:#333; line-height:1.5; flex-shrink:0; margin-right:38px; }
@@ -5189,7 +5189,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix17',
+      creato_il: adesso.toISOString(), app: '2026-fix18',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5202,7 +5202,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix17',
+      creato_il: adesso.toISOString(), app: '2026-fix18',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5221,7 +5221,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix17',
+      creato_il: adesso.toISOString(), app: '2026-fix18',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5233,7 +5233,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix17\n` +
+    `Versione app: 2026-fix18\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -6968,7 +6968,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix17';
+const APP_VERSION = '2026-fix18';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo

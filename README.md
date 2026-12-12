@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Scritta azienda sotto logo tabella ore (2026-fix18)
+
+Nel PDF "Esporta tabella ore", sotto il logo in alto a sinistra,
+leggermente ridotto rispetto a fix17 per equilibrio intestazione,
+compare la scritta verde "MEC-ROY srls", chiara ed
+elegante, proporzionata al logo e senza spingere la tabella fuori
+pagina A4 orizzontale. Cache-busting `?v=2026-fix18`, cache
+service worker `mecroy-cache-v27-fix18`.
+
 ## Logo grande in Esporta tabella ore (2026-fix17)
 
 Nel PDF "Esporta tabella ore" il logo MEC-ROY in alto a sinistra
