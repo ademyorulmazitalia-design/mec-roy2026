@@ -8,27 +8,70 @@
   <!-- CSS critico inline: la schermata di login si disegna subito,
        senza aspettare style.css, Font Awesome o JavaScript. -->
   <style>
+    /* Allineato alla grafica finale compatta di style.css: quando il
+       foglio asincrono si applica, misure e colori non devono cambiare
+       (niente salto visivo al refresh). */
     *{margin:0;padding:0;box-sizing:border-box}
     body{background:linear-gradient(135deg,#01815f 0%,#036b34 50%,#003B33 100%);min-height:100vh;padding:20px;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;display:flex;justify-content:center;align-items:flex-start}
-    .container{background:linear-gradient(180deg,#fff 0%,#fafcfb 100%);border-radius:20px;padding:30px;max-width:1200px;width:100%;box-shadow:0 25px 70px rgba(0,0,0,.55);position:relative}
+    body::before{content:'';position:fixed;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at 15% 20%,rgba(255,255,255,.22) 0%,transparent 45%),radial-gradient(ellipse at 85% 80%,rgba(255,255,255,.08) 0%,transparent 40%),radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.10) 0%,transparent 60%);pointer-events:none;z-index:0}
+    .container{background:linear-gradient(180deg,#fff 0%,#fafcfb 100%);border-radius:20px;padding:30px;max-width:1200px;width:100%;box-shadow:0 25px 70px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.9) inset,0 -1px 0 rgba(0,0,0,.05) inset;border:1px solid rgba(255,255,255,.8);position:relative;z-index:1}
     #main-page{display:none}
+    /* Senza queste, prima di style.css le 14 modali si vedono in
+       pagina e deformano tutto il layout per un attimo. */
+    .modal{display:none}
+    .modal.active{display:flex}
+    .dropdown-menu{display:none}
     #caricamento-iniziale{display:none;text-align:center;padding:60px 20px;color:#00695C;font-weight:600}
-    html.sessione-probabile #login-page{display:none}
-    html.sessione-probabile #caricamento-iniziale{display:block}
+    /* !important: deve vincere anche sullo style inline impostato da JS */
+    html.sessione-probabile #login-page{display:none!important}
+    html.sessione-probabile #caricamento-iniziale{display:block!important}
     .login-box{max-width:400px;margin:0 auto;padding:30px 20px}
     .login-header,.logo-container{text-align:center;margin-bottom:25px}
     .login-header p{color:#888}
     .logo-img{width:160px;height:118px;max-width:160px;max-height:160px;object-fit:contain;border-radius:12px;margin-bottom:10px}
     .azienda-nome{font-size:1.6em;color:#333;margin:5px 0}
-    .login-box input[type="text"],.login-box input[type="password"]{width:100%;padding:12px 16px;margin:8px 0;border:2px solid #dfe6e4;border-radius:10px;font-size:1em;background:#fff}
+    .login-box input[type="text"],.login-box input[type="password"]{width:100%;padding:12px 16px;margin:8px 0;border:2px solid #dfe6e4;border-radius:10px;font-size:1em;background:linear-gradient(180deg,#f7faf9 0%,#fff 100%);box-shadow:0 2px 4px rgba(0,0,0,.05) inset,0 1px 0 rgba(255,255,255,.9)}
     .ricordami-label{display:flex;align-items:center;gap:8px;margin:12px 0;cursor:pointer;font-size:.9em;color:#555}
     .ricordami-label input{width:18px;height:18px;accent-color:#00695C}
     .login-box button{width:100%;padding:14px;font-size:1.1em;margin-top:10px;background:linear-gradient(180deg,#00917d 0%,#00695C 50%,#005e51 100%);color:#fff;border:1px solid #004D40;border-radius:10px;font-weight:600;cursor:pointer}
     .login-box button.btn-numeri-mancanti{background:linear-gradient(180deg,#fff 0%,#eef4f3 100%);border:2px solid #00695C;color:#00695C;font-weight:700}
-    .numeri-mancanti-login-separator{text-align:center;color:#888;margin:14px 0 4px;font-size:.9em}
+    .numeri-mancanti-login-separator{display:flex;align-items:center;text-align:center;color:#999;margin:10px 0;font-size:.85em;text-transform:uppercase;letter-spacing:1px}
+    .numeri-mancanti-login-separator::before,.numeri-mancanti-login-separator::after{content:'';flex:1;border-bottom:1px solid #dfe6e4}
+    .numeri-mancanti-login-separator span{padding:0 12px}
+    /* Pulsanti login decisi già prima del disegno (script inline):
+       non compaiono un attimo dopo facendo saltare il layout. */
+    html.mostra-installa #btn-installa-login{display:flex!important;align-items:center;justify-content:center;gap:6px;background:#fff;color:#00695C;border:2px solid #00695C}
+    html.mostra-impronta #btn-login-impronta{display:flex!important;align-items:center;justify-content:center;gap:6px}
+    html.mostra-attiva-impronta #label-attiva-impronta{display:flex!important;min-height:57px;background:linear-gradient(180deg,#f0faf8 0%,#dff3ee 100%);padding:10px 12px;border-radius:8px;border:1px solid #00695C;margin-top:6px;margin-bottom:0}
     .fas{display:inline-block;width:1.1em;text-align:center}
     body.caricamento-js .login-box button{opacity:.65;pointer-events:none}
-    @media (max-width:600px){body{padding:6px}.container{padding:16px 12px}.login-box{padding:12px}.logo-img{width:120px;height:88px}}
+    /* Tema scuro salvato: applicato subito dallo script inline sotto,
+       prima del primo disegno, così non lampeggia il tema chiaro. */
+    html.tema-scuro body{background:linear-gradient(160deg,#0c1413 0%,#101a18 55%,#0e1715 100%);color:#e7f0ed}
+    html.tema-scuro body::before{background:radial-gradient(ellipse at 15% 15%,rgba(76,154,134,.10) 0%,transparent 48%),radial-gradient(ellipse at 88% 85%,rgba(76,154,134,.06) 0%,transparent 42%)}
+    html.tema-scuro body .container{background:linear-gradient(180deg,#162320 0%,#14201e 100%);border-color:rgba(159,196,185,.16);box-shadow:0 18px 48px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.04) inset}
+    html.tema-scuro .azienda-nome{color:#e7f0ed}
+    html.tema-scuro .login-header p{color:#aebfb9}
+    html.tema-scuro #caricamento-iniziale{color:#93d2c0}
+    html.tema-scuro .login-box input[type="text"],html.tema-scuro .login-box input[type="password"]{background:#101a18;color:#e7f0ed;border-color:#2d413c;box-shadow:none}
+    html.tema-scuro .login-box button{background:linear-gradient(180deg,#357f6f 0%,#2e7a69 100%);border-color:#245f52;color:#f2f8f5}
+    html.tema-scuro .login-box button.btn-numeri-mancanti,html.tema-scuro.mostra-installa #btn-installa-login,html.tema-scuro.mostra-impronta #btn-login-impronta{background:#1a2825;border-color:#2e7a69;color:#93d2c0}
+    html.tema-scuro .numeri-mancanti-login-separator{color:#aebfb9}
+    html.tema-scuro .numeri-mancanti-login-separator::before,html.tema-scuro .numeri-mancanti-login-separator::after{border-bottom-color:#2d413c}
+    html.tema-scuro .ricordami-label{color:#aebfb9}
+    html.tema-scuro.mostra-attiva-impronta #label-attiva-impronta{background:rgba(76,154,134,.16);border-color:#2e7a69;color:#aebfb9}
+    @media (max-width:768px){
+      body{padding:4px}
+      .container{padding:10px;border-radius:18px;border:1px solid rgba(0,105,92,.10);box-shadow:0 10px 30px rgba(0,77,64,.10)}
+      .login-box{padding:4px 2px}
+      .login-header,.logo-container{margin-bottom:6px}
+      .logo-img{width:min(78px,36vw);height:57px;max-width:92px;max-height:58px}
+      .azienda-nome{font-size:1.08em;margin:2px 0}
+      .login-box input[type="text"],.login-box input[type="password"]{min-height:37px;padding:7px 10px;margin:0 0 7px;font-size:15px}
+      .ricordami-label{min-height:35px;font-size:.8em;margin:2px 0 6px}
+      .login-box button{min-height:37px;padding:7px 10px;font-size:.9em}
+      .login-box button.btn-numeri-mancanti{min-height:45px}
+    }
   </style>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
@@ -46,10 +89,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix5" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix6" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix5" />
+    <link rel="stylesheet" href="style.css?v=2026-fix6" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -60,7 +103,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix5"></script>
+  <script defer src="lingue.js?v=2026-fix6"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -68,6 +111,27 @@
     try {
       var _u = localStorage.getItem('utente_loggato');
       var _bio = _u && localStorage.getItem('bio_credentials_' + _u);
+      // Tema salvato dell'ultimo utente: subito, prima del disegno.
+      var _utenteTema = _u || localStorage.getItem('ricordami_username');
+      if (_utenteTema && localStorage.getItem('darkMode_' + _utenteTema) === 'true') {
+        document.documentElement.classList.add('tema-scuro');
+      }
+      // Installa app: visibile subito se non siamo già nell'app
+      // installata (script.js conferma poi con gli stessi criteri).
+      var _standalone = window.matchMedia('(display-mode: standalone)').matches
+        || window.matchMedia('(display-mode: fullscreen)').matches
+        || window.navigator.standalone === true;
+      if (!_standalone && localStorage.getItem('mecroy_app_installata') !== 'true') {
+        document.documentElement.classList.add('mostra-installa');
+      }
+      // Impronta: pulsante se già attiva su questo telefono, altrimenti
+      // la checkbox per attivarla (se il telefono la supporta).
+      var _bioUser = localStorage.getItem('bio_last_user');
+      if (_bioUser && localStorage.getItem('bio_credentials_' + _bioUser)) {
+        document.documentElement.classList.add('mostra-impronta');
+      } else if (window.PublicKeyCredential) {
+        document.documentElement.classList.add('mostra-attiva-impronta');
+      }
       if (_u && localStorage.getItem('ricordami_attivo') === 'true' && !_bio) {
         document.documentElement.classList.add('sessione-probabile');
         setTimeout(function () {
@@ -1341,7 +1405,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix5"></script>
+<script defer src="script.js?v=2026-fix6"></script>
 
 </body>
 </html>

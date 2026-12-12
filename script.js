@@ -897,6 +897,21 @@ async function entraInApp(profilo, opzioni = {}) {
       btnLogout.onclick = logout;
     }
 
+    // Configura TUTTO (ruolo/tab, tema, lingua, calendario) mentre la
+    // main è ancora nascosta: prima la main compariva "generica" e
+    // 400ms dopo cambiava sotto gli occhi (salto visivo al refresh).
+    const ruoloBadge = document.getElementById('user-ruolo');
+    ruoloBadge.textContent = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
+    ruoloBadge.className = 'badge ' + utenteCorrente.ruolo;
+
+    aggiornaFotoHeader();
+    inizializzaAppPerUtente(utenteCorrente);
+    applicaTraduzioni();
+    popolaTendinaLingua();
+    configuraUIUtente(utenteCorrente);
+    if (typeof caricaCalendario === 'function') caricaCalendario();
+    attivaAscoltoRealtime();
+
     const mostraMain = () => {
       document.documentElement.classList.remove('sessione-probabile');
       document.getElementById('login-page').style.display = 'none';
@@ -911,22 +926,7 @@ async function entraInApp(profilo, opzioni = {}) {
       mostraMain();
     }
 
-    const ruoloBadge = document.getElementById('user-ruolo');
-    ruoloBadge.textContent = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
-    ruoloBadge.className = 'badge ' + utenteCorrente.ruolo;
-
-    aggiornaFotoHeader();
-    inizializzaAppPerUtente(utenteCorrente);
-    attivaAscoltoRealtime();
-
     if (opzioni.benvenuto) mostraSchermataBenvenuto(utenteCorrente);
-
-    setTimeout(() => {
-      applicaTraduzioni();
-      popolaTendinaLingua();
-      configuraUIUtente(utenteCorrente);
-      if (typeof caricaCalendario === 'function') caricaCalendario();
-    }, 400);
 
     if (opzioni.attivaImpronta && typeof bioSupportato === 'function' && bioSupportato()) {
       setTimeout(async () => {
@@ -1362,6 +1362,7 @@ function toggleDarkMode() {
   body.classList.toggle('dark-mode');
   const btn = document.getElementById('btn-darkmode');
   const isDark = container.classList.contains('dark-mode');
+  document.documentElement.classList.toggle('tema-scuro', isDark);
   if (isDark) {
     btn.innerHTML = '<i class="fas fa-sun"></i>';
     localStorage.setItem('darkMode_' + (utenteCorrente?.username || 'default'), 'true');
@@ -1373,11 +1374,14 @@ function toggleDarkMode() {
 function caricaDarkMode() {
   if (!utenteCorrente) return;
   const saved = localStorage.getItem('darkMode_' + utenteCorrente.username);
-  if (saved === 'true') {
-    document.getElementById('app-container').classList.add('dark-mode');
-    document.body.classList.add('dark-mode');
-    document.getElementById('btn-darkmode').innerHTML = '<i class="fas fa-sun"></i>';
-  }
+  const isDark = saved === 'true';
+  // Sincronizza anche la classe applicata prima del primo disegno:
+  // se questo utente usa il tema chiaro, via il tema scuro ereditato.
+  document.documentElement.classList.toggle('tema-scuro', isDark);
+  document.getElementById('app-container').classList.toggle('dark-mode', isDark);
+  document.body.classList.toggle('dark-mode', isDark);
+  document.getElementById('btn-darkmode').innerHTML =
+    isDark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
 }
 
 // ============================================
@@ -5702,7 +5706,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix5';
+const APP_VERSION = '2026-fix6';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -6540,11 +6544,19 @@ function iniettaBottoneMigrazione() {
 document.addEventListener('DOMContentLoaded', function () {
   document.body.classList.remove('caricamento-js');
   popolaTendinaLingua();
-  caricaLinguaSalvata();
+  // Lingua dell'ultimo utente ricordato, non quella di default:
+  // altrimenti il login lampeggia in italiano e poi cambia lingua.
+  caricaLinguaSalvata(localStorage.getItem('utente_loggato')
+    || localStorage.getItem('ricordami_username') || undefined);
   caricaCredenzialiSalvate();
 
+  // Con sessione ricordata NON forzare il login visibile: resta
+  // "Caricamento…" finché entraInApp mostra la main già pronta
+  // (o mostraSchermataLogin se il ripristino fallisce).
   const loginPage = document.getElementById('login-page');
-  if (loginPage) loginPage.style.display = 'block';
+  if (loginPage && !document.documentElement.classList.contains('sessione-probabile')) {
+    loginPage.style.display = 'block';
+  }
   document.getElementById('main-page').style.display = 'none';
 
   const adesso = new Date();
@@ -6603,9 +6615,9 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
-  setTimeout(() => {
-    if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
-  }, 500);
+  // Subito, non dopo 500ms: il pulsante impronta non deve far
+  // saltare il login un attimo dopo la comparsa.
+  if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
 });
 
 // Click fuori modali
@@ -6788,6 +6800,9 @@ function bioSupportato() {
 
 // Mostra/nasconde il pulsante "Attiva impronta" nel login
 async function aggiornaUILoginBiometrico() {
+  // Da qui in poi decide questa funzione: via le classi "prima del
+  // disegno" che mostravano già il pulsante giusto senza salto.
+  document.documentElement.classList.remove('mostra-impronta', 'mostra-attiva-impronta');
   const labelAttiva = document.getElementById('label-attiva-impronta');
   const btnImpronta = document.getElementById('btn-login-impronta');
   const btnDisattiva = document.getElementById('btn-disattiva-impronta');

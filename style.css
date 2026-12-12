@@ -5314,3 +5314,660 @@ td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 
    login lo teneva sempre visibile). */
 .login-box button.btn-installa-app{display:flex;align-items:center;justify-content:center;gap:6px}
 #btn-installa-login[style*="display: none"],#btn-installa-header[style*="display: none"],#btn-attiva-notifiche[style*="display: none"]{display:none !important}
+/* 2026-fix6: "Entra con impronta" deve sparire davvero quando JS lo
+   nasconde (un display:flex !important lo teneva sempre visibile e
+   faceva saltare il login quando style.css si applicava). */
+#btn-login-impronta[style*="display:none"],#btn-login-impronta[style*="display: none"]{display:none !important}
+
+/* ============================================================
+   DARK MODE ARMONIZZATA (2026-fix6, non ancora pubblicato)
+   Una sola palette riposante per tutta l'app: fondo verde
+   petrolio quasi nero, superfici appena più chiare, accento
+   MEC-ROY desaturato, rosso polveroso solo per pericolo.
+   Solo colori: misure, compattezza e tema chiaro invariati.
+   Questo blocco sta in fondo apposta: vince sulle vecchie
+   regole dark blu navy e sui colori pieni del tema chiaro.
+   ============================================================ */
+body.dark-mode {
+  --dm-bg: #0c1413;
+  --dm-bg-2: #101a18;
+  --dm-container: #14201e;
+  --dm-surface: #1a2825;
+  --dm-surface-2: #20312d;
+  --dm-surface-3: #263833;
+  --dm-input: #101a18;
+  --dm-border: #2d413c;
+  --dm-border-soft: rgba(159, 196, 185, .16);
+  --dm-text: #e7f0ed;
+  --dm-muted: #aebfb9;
+  --dm-faint: #8fa49d;
+  --dm-accent: #2e7a69;
+  --dm-accent-hover: #357f6f;
+  --dm-accent-deep: #245f52;
+  --dm-accent-text: #93d2c0;
+  --dm-accent-soft: rgba(76, 154, 134, .16);
+  --dm-danger: #623138;
+  --dm-danger-hover: #6e3941;
+  --dm-danger-border: #8a4d55;
+  --dm-danger-text: #f0c3c9;
+  --dm-warning: #554626;
+  --dm-warning-border: #7d6838;
+  --dm-warning-text: #ecd49a;
+  --dm-info: #243f49;
+  --dm-info-border: #3d5f6b;
+  --dm-info-text: #b3d2dc;
+  --dm-success: #28543f;
+  --dm-success-border: #47765c;
+  --dm-success-text: #a9d8b6;
+  color-scheme: dark;
+  background: linear-gradient(160deg, var(--dm-bg) 0%, var(--dm-bg-2) 55%, #0e1715 100%) !important;
+  color: var(--dm-text);
+}
+body.dark-mode::before {
+  background:
+    radial-gradient(ellipse at 15% 15%, rgba(76, 154, 134, .10) 0%, transparent 48%),
+    radial-gradient(ellipse at 88% 85%, rgba(76, 154, 134, .06) 0%, transparent 42%);
+}
+.dark-mode .container {
+  background: linear-gradient(180deg, #162320 0%, var(--dm-container) 100%) !important;
+  border-color: var(--dm-border-soft) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .04) inset !important;
+  color: var(--dm-text);
+}
+.dark-mode #caricamento-iniziale { color: var(--dm-accent-text); }
+.dark-mode header { border-bottom-color: var(--dm-border-soft) !important; }
+.dark-mode .tabs { border-bottom-color: var(--dm-border-soft) !important; }
+.dark-mode .azienda-small { color: var(--dm-accent-text); }
+.dark-mode .logo-small-img { border-radius: 6px; }
+.dark-mode #header-user-foto {
+  background: var(--dm-surface-2) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-muted);
+}
+.dark-mode #header-user-foto i { color: var(--dm-muted) !important; }
+
+/* Testi: niente grigi scuri ereditati dal tema chiaro */
+.dark-mode .panel h2, .dark-mode .panel h3, .dark-mode .modal-header h2,
+.dark-mode .modal-header-left h2, .dark-mode .azienda-nome,
+.dark-mode .login-header h2, .dark-mode h3, .dark-mode h4,
+.dark-mode .richiesta-card .info strong, .dark-mode .backup-opzione strong,
+.dark-mode .nm-commessa-header, .dark-mode .nm-numero-testo,
+.dark-mode .dropdown-item, .dark-mode .dropdown-richiesta-item,
+.dark-mode .filtro-dipendente-item, .dark-mode .giorno-dettaglio-header h4 {
+  color: var(--dm-text) !important;
+}
+.dark-mode .subtitle, .dark-mode .text-muted, .dark-mode .hint,
+.dark-mode .login-header p, .dark-mode .modal-header-left small,
+.dark-mode .richiesta-card .info small, .dark-mode .backup-opzione small,
+.dark-mode .nm-commessa-meta, .dark-mode .notifica-item .notifica-data,
+.dark-mode .numeri-mancanti-login-separator, .dark-mode .modal-close {
+  color: var(--dm-muted) !important;
+}
+.dark-mode .panel h2 i, .dark-mode .modal-header h2 i,
+.dark-mode .form-group label i, .dark-mode .dropdown-item i,
+.dark-mode .nm-barra-ricerca > i.fa-search {
+  color: var(--dm-accent-text) !important;
+  text-shadow: none;
+}
+.dark-mode .form-group label, .dark-mode .filtro-group label {
+  color: var(--dm-muted) !important;
+}
+.dark-mode p[style*="color:#666" i], .dark-mode p[style*="color: #666" i],
+.dark-mode span[style*="color:#999" i], .dark-mode span[style*="color: #999" i],
+.dark-mode small[style*="color:#999" i], .dark-mode td[style*="color:#555" i] {
+  color: var(--dm-muted) !important;
+}
+.dark-mode [style*="color:#00695C" i], .dark-mode [style*="color: #00695C" i] {
+  color: var(--dm-accent-text) !important;
+}
+.dark-mode [style*="color:#d32f2f" i], .dark-mode [style*="color: #d32f2f" i],
+.dark-mode #errore, .dark-mode #errore-bio {
+  color: var(--dm-danger-text) !important;
+}
+.dark-mode #errore-bio {
+  background: var(--dm-danger) !important;
+  border-color: var(--dm-danger-border) !important;
+}
+
+/* Superfici: una famiglia sola, appena più chiara del fondo */
+.dark-mode .form-card, .dark-mode .richiesta-card, .dark-mode .notifica-item,
+.dark-mode .filtri-commessa, .dark-mode .backup-opzione,
+.dark-mode .gruppo-dipendente, .dark-mode .gruppo-giorno,
+.dark-mode .giorno-dettaglio, .dark-mode .nm-commessa-card,
+.dark-mode .nm-cartella, .dark-mode .nm-numero-item,
+.dark-mode .commessa-menu-box, .dark-mode .dipendenti-azioni-wrapper,
+.dark-mode .foto-editor-viewport {
+  background: linear-gradient(180deg, var(--dm-surface) 0%, #172421 100%) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-text);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .22) !important;
+}
+.dark-mode .modal-content, .dark-mode .modal-dettaglio-commessa-content,
+.dark-mode .nm-popup-content, .dark-mode .dropdown-menu,
+.dark-mode .dropdown-richiesta-menu {
+  background: linear-gradient(180deg, #1b2a27 0%, #162320 100%) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-text);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55) !important;
+}
+.dark-mode .modal { background: rgba(4, 10, 9, .68); }
+.dark-mode .modal-header, .dark-mode .nm-header-con-ricerca {
+  border-bottom-color: var(--dm-border-soft) !important;
+}
+.dark-mode .dropdown-item:hover, .dark-mode .notifica-item:hover,
+.dark-mode .backup-opzione:hover, .dark-mode .nm-commessa-card:hover,
+.dark-mode .nm-cartella:hover, .dark-mode .nm-numero-item:hover,
+.dark-mode .commessa-menu-box:hover {
+  background: var(--dm-surface-2) !important;
+  border-color: var(--dm-accent) !important;
+  color: var(--dm-text) !important;
+}
+.dark-mode .dropdown-item:hover i { color: var(--dm-accent-text) !important; }
+.dark-mode .notifica-item { border-bottom-color: var(--dm-border-soft) !important; }
+.dark-mode .notifica-item.non-letto {
+  background: var(--dm-accent-soft) !important;
+  border-left-color: var(--dm-accent) !important;
+}
+.dark-mode .richiesta-card { border-left-color: var(--dm-accent) !important; }
+.dark-mode .richiesta-card.pending { border-left-color: var(--dm-warning-border) !important; }
+.dark-mode .richiesta-card.approvata {
+  border-left-color: var(--dm-success-border) !important;
+  background: linear-gradient(180deg, #1c2d26 0%, #182720 100%) !important;
+}
+.dark-mode .richiesta-card.rifiutata { border-left-color: var(--dm-danger-border) !important; }
+
+/* Input e select coerenti, anche i campi con stile inline */
+.dark-mode input, .dark-mode select, .dark-mode textarea,
+.dark-mode .form-group input, .dark-mode .form-group select,
+.dark-mode .form-group textarea, .dark-mode .filtro-group input,
+.dark-mode .filtro-group select, .dark-mode .edit-input,
+.dark-mode .login-box input, .dark-mode #select-azienda,
+.dark-mode .select-lingua, .dark-mode input.smart-time,
+.dark-mode .nm-input-numero, .dark-mode .nm-input-cifre,
+.dark-mode .nm-input-chars, .dark-mode .nm-formato-commessa,
+.dark-mode .nm-cavo-box, .dark-mode .nm-barra-ricerca,
+.dark-mode .protocollo-digit, .dark-mode .protocollo-digit-modale {
+  background: var(--dm-input) !important;
+  color: var(--dm-text) !important;
+  border-color: var(--dm-border) !important;
+  box-shadow: none !important;
+  caret-color: var(--dm-accent-text);
+}
+.dark-mode input:focus, .dark-mode select:focus, .dark-mode textarea:focus,
+.dark-mode .nm-cavo-box:focus-within, .dark-mode .nm-barra-ricerca:focus-within,
+.dark-mode .protocollo-digit:focus, .dark-mode .protocollo-digit-modale:focus {
+  border-color: var(--dm-accent) !important;
+  box-shadow: 0 0 0 3px rgba(76, 154, 134, .20) !important;
+  outline: none;
+}
+.dark-mode input::placeholder, .dark-mode textarea::placeholder,
+.dark-mode .nm-barra-ricerca input::placeholder,
+.dark-mode .nm-cavo-input::placeholder { color: var(--dm-faint) !important; }
+.dark-mode input[disabled], .dark-mode select[disabled],
+.dark-mode textarea[disabled] {
+  background: #16211f !important;
+  color: var(--dm-faint) !important;
+  border-color: var(--dm-border-soft) !important;
+}
+.dark-mode option { background: var(--dm-surface); color: var(--dm-text); }
+.dark-mode input[type="checkbox"], .dark-mode input[type="radio"] {
+  accent-color: var(--dm-accent);
+}
+.dark-mode .select-lingua {
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20fill%3D%22%2393d2c0%22%20d%3D%22M2%204l4%204%204-4z%22%2F%3E%3C%2Fsvg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+}
+.dark-mode .nm-barra-ricerca input, .dark-mode .nm-cavo-input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.dark-mode .nm-prefisso, .dark-mode .nm-separatore,
+.dark-mode .nm-cavo-trattino, .dark-mode .nm-cavo-separatore,
+.dark-mode .nm-commessa-codice, .dark-mode .nm-cartella-nome,
+.dark-mode input.smart-time { color: var(--dm-accent-text) !important; }
+.dark-mode .protocollo-digit:not(:placeholder-shown),
+.dark-mode .protocollo-digit-modale:not(:placeholder-shown) {
+  background: var(--dm-accent-soft) !important;
+  border-color: var(--dm-accent) !important;
+  color: var(--dm-accent-text) !important;
+}
+
+/* Header, badge e pulsanti icona */
+.dark-mode .user-badge, .dark-mode .btn-password, .dark-mode .btn-darkmode,
+.dark-mode .btn-notifica, .dark-mode #btn-disattiva-impronta {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .btn-password:hover, .dark-mode .btn-darkmode:hover,
+.dark-mode .btn-notifica:hover, .dark-mode #btn-disattiva-impronta:hover {
+  background: var(--dm-surface-3) !important;
+  color: var(--dm-accent-text) !important;
+}
+.dark-mode .badge.admin {
+  background: var(--dm-danger) !important;
+  border: 1px solid var(--dm-danger-border);
+  color: var(--dm-danger-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .badge.dipendente {
+  background: var(--dm-success) !important;
+  border: 1px solid var(--dm-success-border);
+  color: var(--dm-success-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .badge-notifica-rossa {
+  background: #8a4d55 !important;
+  color: #fff1f2 !important;
+  border-color: var(--dm-container) !important;
+}
+
+/* Tab e selettore vista: attivo verde attenuato, non saturo */
+.dark-mode .tab, .dark-mode .dropdown-btn {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-border-soft) !important;
+  color: var(--dm-muted) !important;
+  box-shadow: none !important;
+}
+.dark-mode .tab:hover, .dark-mode .dropdown-btn:hover {
+  background: var(--dm-surface-2) !important;
+  color: var(--dm-text) !important;
+}
+.dark-mode .tab.active, .dark-mode .dropdown-btn.active,
+.dark-mode #panel-calendario .vista-radio:has(input[type="radio"]:checked),
+.dark-mode .vista-radio:has(input[type="radio"]:checked),
+.dark-mode .filtro-dipendente-item.attivo {
+  background: linear-gradient(180deg, var(--dm-accent-hover) 0%, var(--dm-accent) 100%) !important;
+  border-color: var(--dm-accent-deep) !important;
+  color: #f2f8f5 !important;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, .28) !important;
+  text-shadow: none !important;
+}
+.dark-mode #panel-calendario .cal-vista-selector, .dark-mode .cal-vista-selector {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-border-soft) !important;
+}
+.dark-mode #panel-calendario .vista-radio, .dark-mode .vista-radio {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--dm-muted) !important;
+  box-shadow: none !important;
+}
+.dark-mode .filtro-dipendenti-list {
+  background: var(--dm-input) !important;
+  border-color: var(--dm-border) !important;
+}
+.dark-mode .filtro-dipendente-item {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-border-soft) !important;
+}
+.dark-mode .filtro-dipendente-item:hover {
+  background: var(--dm-surface-2) !important;
+  color: var(--dm-text) !important;
+}
+
+/* Pulsanti: primario verde MEC-ROY smorzato, niente ciano */
+.dark-mode .btn-primary, .dark-mode .login-box button,
+.dark-mode .btn-success, .dark-mode .btn-approva, .dark-mode .btn-stampato,
+.dark-mode .btn-azioni-richiesta {
+  background: linear-gradient(180deg, var(--dm-accent-hover) 0%, var(--dm-accent) 100%) !important;
+  border-color: var(--dm-accent-deep) !important;
+  color: #f2f8f5 !important;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, .28) !important;
+  text-shadow: none !important;
+}
+.dark-mode .btn-primary:hover, .dark-mode .login-box button:hover,
+.dark-mode .btn-success:hover, .dark-mode .btn-approva:hover,
+.dark-mode .btn-stampato:hover {
+  background: linear-gradient(180deg, #3a8774 0%, var(--dm-accent-hover) 100%) !important;
+}
+.dark-mode .btn-info {
+  background: linear-gradient(180deg, #2c4d57 0%, var(--dm-info) 100%) !important;
+  border-color: var(--dm-info-border) !important;
+  color: var(--dm-info-text) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.dark-mode .btn-info:hover { background: #315763 !important; }
+.dark-mode .btn-secondary, .dark-mode .btn-usa-password {
+  background: var(--dm-surface-2) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .btn-secondary:hover, .dark-mode .btn-usa-password:hover {
+  background: var(--dm-surface-3) !important;
+}
+.dark-mode .btn-danger, .dark-mode .btn-rifiuta, .dark-mode .btn-logout {
+  background: linear-gradient(180deg, var(--dm-danger-hover) 0%, var(--dm-danger) 100%) !important;
+  border-color: var(--dm-danger-border) !important;
+  color: #f7e3e6 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.dark-mode .btn-danger:hover, .dark-mode .btn-rifiuta:hover,
+.dark-mode .btn-logout:hover { background: #774149 !important; }
+.dark-mode .btn-warning {
+  background: linear-gradient(180deg, #61522f 0%, var(--dm-warning) 100%) !important;
+  border-color: var(--dm-warning-border) !important;
+  color: var(--dm-warning-text) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.dark-mode .btn-warning:hover { background: #6b5a34 !important; }
+.dark-mode .btn-installa-app, .dark-mode .btn-installa-mini,
+.dark-mode .login-box button.btn-installa-app,
+.dark-mode .btn-numeri-mancanti, .dark-mode .btn-impronta-login,
+.dark-mode .btn-condividi-commessa {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-accent) !important;
+  color: var(--dm-accent-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .btn-installa-app:hover, .dark-mode .btn-installa-mini:hover,
+.dark-mode .btn-numeri-mancanti:hover, .dark-mode .btn-impronta-login:hover,
+.dark-mode .btn-condividi-commessa:hover {
+  background: var(--dm-surface-2) !important;
+  color: var(--dm-text) !important;
+}
+.dark-mode .btn-notifiche-mini {
+  background: var(--dm-warning) !important;
+  border-color: var(--dm-warning-border) !important;
+  color: var(--dm-warning-text) !important;
+}
+.dark-mode .installa-ios {
+  background: var(--dm-accent-soft) !important;
+  border-color: var(--dm-accent) !important;
+  color: var(--dm-accent-text) !important;
+}
+.dark-mode #label-attiva-impronta, .dark-mode .ricordami-label {
+  color: var(--dm-muted) !important;
+}
+.dark-mode #label-attiva-impronta {
+  background: var(--dm-accent-soft) !important;
+  border-color: var(--dm-accent) !important;
+}
+.dark-mode .ricordami-label span { color: var(--dm-muted) !important; }
+.dark-mode .ricordami-label:hover span { color: var(--dm-accent-text) !important; }
+.dark-mode .toast-notifica {
+  background: var(--dm-surface-3) !important;
+  border: 1px solid var(--dm-border);
+  color: var(--dm-text) !important;
+}
+
+/* Messaggi e avvisi: fondi scuri semantici, mai bianchi/gialli pieni */
+.dark-mode .info-msg {
+  background: var(--dm-info) !important;
+  border-color: var(--dm-info-border) !important;
+  color: var(--dm-info-text) !important;
+}
+.dark-mode .success {
+  background: var(--dm-success) !important;
+  border-color: var(--dm-success-border) !important;
+  color: var(--dm-success-text) !important;
+}
+.dark-mode .error {
+  background: var(--dm-danger) !important;
+  border-color: var(--dm-danger-border) !important;
+  color: var(--dm-danger-text) !important;
+}
+.dark-mode .info-msg[style*="#fff3cd" i], .dark-mode .error[style*="#ffebee" i] {
+  background: var(--dm-warning) !important;
+  border-color: var(--dm-warning-border) !important;
+  color: var(--dm-warning-text) !important;
+}
+.dark-mode .error[style*="#ffebee" i] {
+  background: var(--dm-danger) !important;
+  border-color: var(--dm-danger-border) !important;
+  color: var(--dm-danger-text) !important;
+}
+.dark-mode .password-cell, .dark-mode .nm-preview, .dark-mode .totale-generale {
+  background: var(--dm-warning) !important;
+  border-color: var(--dm-warning-border) !important;
+  color: var(--dm-warning-text) !important;
+}
+
+/* Tabelle e calendario */
+.dark-mode .table-wrapper {
+  background: var(--dm-input) !important;
+  border-color: var(--dm-border) !important;
+  box-shadow: none !important;
+}
+.dark-mode thead, .dark-mode thead th {
+  background: var(--dm-accent-deep) !important;
+  color: #eef6f2 !important;
+  border-color: var(--dm-border) !important;
+  text-shadow: none !important;
+}
+.dark-mode tbody td, .dark-mode tbody th {
+  color: var(--dm-text) !important;
+  border-color: var(--dm-border-soft) !important;
+}
+.dark-mode tbody tr { border-color: var(--dm-border-soft) !important; }
+.dark-mode tbody tr:hover td { background: rgba(255, 255, 255, .025) !important; }
+.dark-mode .ore-straordinario, .dark-mode .totale-oltre8 {
+  color: var(--dm-danger-text) !important;
+}
+.dark-mode .ore-straordinario td, .dark-mode .totale-oltre8 {
+  background-color: rgba(98, 49, 56, .55) !important;
+}
+.dark-mode .totale-normale {
+  background-color: rgba(40, 84, 63, .55) !important;
+  color: var(--dm-success-text) !important;
+}
+.dark-mode .dipendente-info-box, .dark-mode .calendario-dettagliato-info,
+.dark-mode .gruppo-giorno-header, .dark-mode .giorno-dettaglio-header {
+  background: linear-gradient(180deg, #2a6656 0%, var(--dm-accent-deep) 100%) !important;
+  border-color: var(--dm-accent-deep) !important;
+  color: #eef6f2 !important;
+}
+.dark-mode .giorno-dettaglio-header h4, .dark-mode .giorno-dettaglio-header span,
+.dark-mode .gruppo-giorno-header *, .dark-mode .dipendente-info-box * {
+  color: #eef6f2 !important;
+}
+.dark-mode .riga-speciale.ferie td, .dark-mode .riga-speciale-giorno.ferie td {
+  background: #263f4d !important; color: #b7d3e2 !important;
+}
+.dark-mode .riga-speciale.permesso td, .dark-mode .riga-speciale-giorno.permesso td {
+  background: #4c3f27 !important; color: #e8cb8d !important;
+}
+.dark-mode .riga-speciale.malattia td, .dark-mode .riga-speciale-giorno.malattia td {
+  background: #503038 !important; color: #eab2b9 !important;
+}
+.dark-mode .riga-speciale.assente td, .dark-mode .riga-speciale-giorno.assente td {
+  background: #232e2b !important; color: var(--dm-muted) !important;
+}
+.dark-mode .calendario-giorno {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-text) !important;
+}
+.dark-mode .calendario-giorno.lavorato { background: #234636 !important; border-color: #47765c !important; }
+.dark-mode .calendario-giorno.ferie { background: #263f4d !important; border-color: #4b6d80 !important; }
+.dark-mode .calendario-giorno.permesso { background: #4c3f27 !important; border-color: #7d6838 !important; }
+.dark-mode .calendario-giorno.malattia { background: #503038 !important; border-color: #8a4d55 !important; }
+
+/* Legenda calendario: scura, colori semantici morbidi */
+.dark-mode .legenda, .dark-mode .legenda-calendario-compatta {
+  background: var(--dm-surface) !important;
+  border: 1px solid var(--dm-border-soft) !important;
+  color: var(--dm-muted) !important;
+}
+.dark-mode .legenda-calendario-compatta span { color: var(--dm-muted) !important; }
+.dark-mode .legenda-calendario-compatta .quadratino {
+  border-width: 1px !important;
+  box-shadow: none !important;
+}
+.dark-mode .legenda-calendario-compatta > span:nth-child(1) .quadratino { background: #234636 !important; border-color: #6fa37f !important; }
+.dark-mode .legenda-calendario-compatta > span:nth-child(2) .quadratino { background: #263f4d !important; border-color: #7fa6ba !important; }
+.dark-mode .legenda-calendario-compatta > span:nth-child(3) .quadratino { background: #4c3f27 !important; border-color: #c2a15e !important; }
+.dark-mode .legenda-calendario-compatta > span:nth-child(4) .quadratino { background: #503038 !important; border-color: #c07b85 !important; }
+.dark-mode .legenda-calendario-compatta > span:nth-child(5) .quadratino { background: #4d4429 !important; border-color: #c9b46d !important; }
+.dark-mode .legenda-calendario-compatta > span:nth-child(6) .quadratino { background: #573139 !important; border-color: #cf8b95 !important; }
+.dark-mode .legenda-calendario-compatta > span:nth-child(7) .quadratino {
+  background: #232e2b !important; border: 1px dashed #7d918a !important;
+}
+.dark-mode .box-totale-mese {
+  background: #1e352b !important;
+  border: 1px solid var(--dm-success-border) !important;
+  color: var(--dm-success-text) !important;
+}
+.dark-mode .box-totale-mese h4, .dark-mode .box-totale-mese p,
+.dark-mode .box-totale-mese strong { color: var(--dm-success-text) !important; }
+.dark-mode #calendario-output > h4 { color: var(--dm-text) !important; }
+
+/* Celle calendario generate con colori inline chiari */
+.dark-mode .cal-tabella th, .dark-mode .cal-tabella td {
+  border-color: var(--dm-border-soft) !important;
+  color: var(--dm-text) !important;
+}
+.dark-mode .cal-tabella th[style*="#00695C" i] {
+  background: var(--dm-accent-deep) !important;
+  color: #eef6f2 !important;
+}
+.dark-mode .cal-tabella th[style*="background:white" i],
+.dark-mode .cal-tabella th[style*="background: white" i],
+.dark-mode .cal-tabella td[style*="background:white" i],
+.dark-mode .cal-tabella td[style*="background: white" i] {
+  background: var(--dm-surface) !important;
+  color: var(--dm-muted) !important;
+}
+.dark-mode .cal-tabella td[style*="#f8f9fa" i],
+.dark-mode .cal-tabella .cal-nome-sticky {
+  background: #1c2a27 !important;
+  color: var(--dm-text) !important;
+}
+.dark-mode .cal-tabella td[style*="#E8F5E9" i],
+.dark-mode .cal-tabella td[style*="#e8f5e9" i] {
+  background: #234636 !important; color: #b9dfc2 !important;
+}
+.dark-mode .cal-tabella td[style*="#E3F2FD" i] {
+  background: #263f4d !important; color: #b7d3e2 !important;
+}
+.dark-mode .cal-tabella td[style*="#FFF3E0" i] {
+  background: #4c3f27 !important; color: #e8cb8d !important;
+}
+.dark-mode .cal-tabella td[style*="#FFEBEE" i],
+.dark-mode .cal-tabella td[style*="#ffebee" i] {
+  background: #503038 !important; color: #eab2b9 !important;
+}
+.dark-mode .cal-tabella td[style*="#fff3cd" i] {
+  background: #4d4429 !important; color: #e6d49a !important;
+}
+.dark-mode .cal-tabella td[style*="#f5f5f5" i] {
+  background: #232e2b !important; color: var(--dm-muted) !important;
+}
+.dark-mode .cal-tabella td[style*="color:#d32f2f" i] { color: var(--dm-danger-text) !important; }
+.dark-mode .cal-tabella td[style*="color:#2e7d32" i] { color: var(--dm-success-text) !important; }
+
+/* Numeri Mancanti: pallini e azioni nella stessa palette */
+.dark-mode .nm-commessa-header > i.fa-folder { color: var(--dm-accent-text) !important; }
+.dark-mode .nm-cartella-count {
+  background: var(--dm-accent-soft) !important;
+  color: var(--dm-accent-text) !important;
+  border-color: var(--dm-accent) !important;
+}
+.dark-mode .nm-badge-stampati {
+  background: #234636 !important;
+  color: #a9d8b6 !important;
+  border-color: #5d8a6d !important;
+}
+.dark-mode .nm-badge-nuovi {
+  background: var(--dm-surface-2) !important;
+  color: var(--dm-muted) !important;
+  border-color: #71867f !important;
+}
+.dark-mode .nm-lista-numeri {
+  background: var(--dm-input) !important;
+  border-color: var(--dm-border) !important;
+}
+.dark-mode .nm-numero-item::before {
+  background: #d7e2de !important;
+  border-color: #71867f !important;
+}
+.dark-mode .nm-numero-item.stampato {
+  background: linear-gradient(180deg, #244a38 0%, #1e3d2f 100%) !important;
+  border-color: #5d8a6d !important;
+}
+.dark-mode .nm-numero-item.stampato::before {
+  background: #69a97c !important;
+  border-color: #a9d8b6 !important;
+}
+.dark-mode .nm-numero-item.stampato .nm-numero-testo { color: #b9dfc2 !important; }
+.dark-mode .nm-btn-modifica {
+  background: var(--dm-warning) !important;
+  border-color: var(--dm-warning-border) !important;
+  color: var(--dm-warning-text) !important;
+}
+.dark-mode .nm-btn-duplica {
+  background: var(--dm-info) !important;
+  border-color: var(--dm-info-border) !important;
+  color: var(--dm-info-text) !important;
+}
+.dark-mode .nm-btn-cancella, .dark-mode .nm-btn-cancella-commessa {
+  background: rgba(98, 49, 56, .45) !important;
+  border-color: var(--dm-danger-border) !important;
+  color: var(--dm-danger-text) !important;
+}
+.dark-mode .nm-btn-cancella:hover, .dark-mode .nm-btn-cancella-commessa:hover {
+  background: var(--dm-danger) !important;
+  color: #f7e3e6 !important;
+}
+.dark-mode .dropdown-richiesta-item.approva:hover {
+  background: var(--dm-success) !important;
+  color: var(--dm-success-text) !important;
+}
+.dark-mode .dropdown-richiesta-item.annulla:hover {
+  background: var(--dm-danger) !important;
+  color: var(--dm-danger-text) !important;
+}
+
+/* Foto, avatar e dettagli residui */
+.dark-mode .foto-avatar, .dark-mode .foto-nuovo-wrapper {
+  background: var(--dm-surface-2) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-muted) !important;
+}
+.dark-mode .foto-editor-placeholder, .dark-mode .foto-editor-hint {
+  color: var(--dm-muted) !important;
+}
+.dark-mode .btn-foto-dip {
+  background: var(--dm-warning) !important;
+  border-color: var(--dm-warning-border) !important;
+  color: var(--dm-warning-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .btn-piccolo {
+  background: var(--dm-surface-2) !important;
+  border-color: var(--dm-border) !important;
+  color: var(--dm-text) !important;
+}
+/* Rifiniture dark: secondari login, badge e azioni NM */
+.dark-mode .login-box button.btn-numeri-mancanti,
+.dark-mode .login-box button.btn-installa-app,
+.dark-mode .login-box button.btn-impronta-login,
+.dark-mode .login-box button.btn-usa-password {
+  background: var(--dm-surface) !important;
+  border-color: var(--dm-accent) !important;
+  color: var(--dm-accent-text) !important;
+  box-shadow: none !important;
+}
+.dark-mode .numeri-mancanti-login-separator::before,
+.dark-mode .numeri-mancanti-login-separator::after {
+  border-bottom-color: var(--dm-border) !important;
+}
+.dark-mode .badge-notifica-rossa { box-shadow: none !important; }
+.dark-mode .btn-notifiche-mini {
+  background: #4a3f27 !important;
+  border-color: #77643a !important;
+  color: #e6d49a !important;
+}
+.dark-mode .btn-condividi-commessa.btn-stampato {
+  background: linear-gradient(180deg, var(--dm-accent-hover) 0%, var(--dm-accent) 100%) !important;
+  border-color: var(--dm-accent-deep) !important;
+  color: #f2f8f5 !important;
+}
+.dark-mode .commessa-menu-box i { color: var(--dm-accent-text) !important; }

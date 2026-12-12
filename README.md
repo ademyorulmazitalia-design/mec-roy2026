@@ -196,3 +196,9 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - getToken aspetta che il service worker FCM sia attivo; salvataggio token con fallback creazione profilo in merge se il documento manca (permission-denied resta visibile: controllare campo password residuo/username nel profilo).
 - Controllo aggiornamenti service worker cache all'avvio con avviso "nuova versione, tocca per ricaricare".
 - Permesso chiesto una volta sola (2026-fix5): se `Notification.permission` è `granted`, niente pulsante "Attiva notifiche" e niente `requestPermission`; token rinnovato in silenzio al login. Guardia anti doppia attivazione (login automatico + tocco manuale). Diagnostica mostra anche origin e quando il permesso è stato chiesto su quel contesto (app installata e browser sono contesti separati: il permesso va dato una volta in ciascuno, poi resta).
+
+## Niente salto visivo al refresh e dark mode armonizzata (2026-fix6)
+- CSS critico inline allineato alla grafica compatta finale (misure login identiche prima/dopo style.css a 390px); modali nascoste già nel critico.
+- Con sessione ricordata resta "Caricamento…" senza lampo del login; la main compare già configurata (ruolo/tab, tema, lingua, calendario), niente cambio dopo 400ms.
+- Tema scuro e pulsanti Installa/impronta decisi prima del primo disegno; "Entra con impronta" non resta più visibile per un display:flex !important.
+- Dark mode armonizzata nella stessa fix6: palette unica verde petrolio molto scuro, superfici appena più chiare, accento MEC-ROY desaturato, rosso polveroso solo per Logout/Admin/pericolo, niente ciano acceso né legenda bianca; celle e legenda calendario scure con colori semantici morbidi. Solo colori, tema chiaro e misure invariati.
