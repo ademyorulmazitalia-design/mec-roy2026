@@ -3495,59 +3495,46 @@ async function esportaPDF() {
   const anno = parseInt(document.getElementById('cal-anno').value);
   const clone = output.cloneNode(true);
 
-  // ⭐ 1. Sistema l'intestazione "Totale" (toglie la scritta 'cal_totale')
-  const thTotale = clone.querySelector('thead tr:first-child th:nth-child(2)'); // La seconda colonna
-  if (thTotale) {
-    thTotale.innerHTML = 'Totale'; // Scrive "Totale" invece di cal_totale
-    thTotale.style.width = '60px'; // Gli dà una larghezza fissa
-    thTotale.style.minWidth = '60px';
-    thTotale.style.background = '#00695C';
-    thTotale.style.color = 'white';
-  }
-
-  // ⭐ 2. Dà una larghezza fissa alla colonna "Dipendente" (la prima)
-  const thDipendente = clone.querySelector('thead tr:first-child th:first-child');
-  if (thDipendente) {
-    thDipendente.style.width = '120px';
-    thDipendente.style.minWidth = '120px';
-  }
-
-  // ⭐ 3. Svuota i numeri rossi della colonna Totale
-  clone.querySelectorAll('tbody tr').forEach(tr => {
-    // Prendiamo l'ULTIMA cella della riga (che è sempre quella del totale)
-    const tdTotale = tr.querySelector('td:last-child'); 
-    if (tdTotale) {
-      tdTotale.innerHTML = ''; // Svuota il contenuto (toglie 40.0h e triangolini)
-      tdTotale.style.background = '#ffffff'; // Sfondo bianco
-      tdTotale.style.width = '60px';
-    }
-    
-    // Dà larghezza fissa anche alla prima cella (nome dipendente)
-    const tdDipendente = tr.querySelector('td:first-child');
-    if (tdDipendente) {
-      tdDipendente.style.width = '120px';
-      tdDipendente.style.whiteSpace = 'normal';
-    }
-  }); // ⬅️ QUESTA GRAFFA CHIUDE IL CICLO FOR EACH
-
-  // ⭐ 4. Rimuove i colori di sfondo (gialli, verdi, ecc.)
-  clone.querySelectorAll('td').forEach(td => {
-    td.style.backgroundColor = '#ffffff';
-    if (td.style.border.includes('dashed')) {
-      td.style.border = '1px solid #ddd';
-    }
-  });
-  
-  // ✅ FIX #16: selettore basato su classe (non su stile inline)
-  // ⭐ 1. Rimuove il totale del mese (se non è già stato rimosso)
+  // Esporta tabella ore:
+  // nomi visibili, legenda in alto, niente colonna/riga totale ore.
   clone.querySelector('.box-totale-mese')?.remove();
-  
-  // ⭐ 2. Rimuove la legenda (Lavorato, Ferie, ecc.)
-  const divs = Array.from(clone.querySelectorAll('div'));
-  const legenda = divs.find(d => d.textContent.includes('Lavorato') && d.textContent.includes('Ferie'));
-  if (legenda) legenda.remove();
+  const tabella = clone.querySelector('table.cal-tabella') || clone.querySelector('table');
+  if (tabella) {
+    // Rimuove davvero l'ultima colonna Totale da intestazioni e righe.
+    tabella.querySelectorAll('thead tr:first-child th:last-child').forEach(th => th.remove());
+    tabella.querySelectorAll('tbody tr').forEach(tr => tr.querySelector('td:last-child')?.remove());
+    const thDipendente = tabella.querySelector('thead tr:first-child th:first-child');
+    if (thDipendente) {
+      thDipendente.style.width = '150px';
+      thDipendente.style.minWidth = '150px';
+    }
+    tabella.querySelectorAll('tbody tr').forEach(tr => {
+      const tdDipendente = tr.querySelector('td:first-child');
+      if (tdDipendente) {
+        tdDipendente.style.width = '150px';
+        tdDipendente.style.whiteSpace = 'normal';
+        tdDipendente.style.fontWeight = '700';
+      }
+    });
+  }
+  // Mantiene colori celle: F ferie, P permessi, M malattia, stella straordinari.
+  clone.querySelectorAll('td').forEach(td => {
+    if (td.style.border.includes('dashed')) td.style.border = '1px solid #999';
+  });
   const h4Titolo = clone.querySelector('h4');
   if (h4Titolo && /^\s*\w+\s+\d{4}\s*$/.test(h4Titolo.textContent)) h4Titolo.remove();
+  const legendaEsistente = clone.querySelector('.legenda-calendario-compatta');
+  if (legendaEsistente) legendaEsistente.remove();
+  const legenda = document.createElement('div');
+  legenda.className = 'legenda-tabella-ore';
+  legenda.innerHTML = `
+    <span><i style="background:#E8F5E9;border-color:#4CAF50"></i>${t('cal_legend_lavorato')}</span>
+    <span><i style="background:#E3F2FD;border-color:#2196F3"></i><strong>F</strong> ${t('cal_legend_ferie')}</span>
+    <span><i style="background:#FFF3E0;border-color:#FF9800"></i><strong>P</strong> ${t('cal_legend_permesso')}</span>
+    <span><i style="background:#FFEBEE;border-color:#f44336"></i><strong>M</strong> ${t('cal_legend_malattia')}</span>
+    <span><i style="background:#ffebee;border-color:#d32f2f"></i><strong>⭐</strong> ${t('cal_legend_straordinario')}</span>
+    <span><i style="background:#f5f5f5;border-color:#999"></i><strong>A</strong> ${t('cal_legend_assente')}</span>`;
+  clone.insertBefore(legenda, clone.firstChild);
 
   const content = clone.innerHTML;
   const sezioneMalattieHTML = costruisciSezioneMalattie(mese, anno);
@@ -3575,7 +3562,9 @@ async function esportaPDF() {
       th, td { border:1px solid #ddd; padding:3px 2px; text-align:center; word-wrap:break-word; }
       th { background:#00695C; color:white; font-weight:bold; }
       table th:first-child, table td:first-child { width:110px; text-align:left; padding-left:5px; }
-      table th:last-child, table td:last-child { width:50px; }
+      .legenda-tabella-ore { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; margin:0 0 12px; padding:9px 12px; border:1px solid #cfe3dc; border-radius:8px; background:#f4faf7; font-size:12px; color:#24443b; }
+      .legenda-tabella-ore span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+      .legenda-tabella-ore i { width:14px; height:14px; display:inline-block; border:1px solid; border-radius:3px; }
       .sezione-malattie { margin-top:25px; }
       .sezione-malattie h3 { color:#00695C; font-size:13px; margin:0 0 10px 0; border-bottom:2px solid #00695C; padding-bottom:4px; }
       .sezione-malattie table { font-size:11px; table-layout:auto; }
@@ -6656,7 +6645,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix14';
+const APP_VERSION = '2026-fix15';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo

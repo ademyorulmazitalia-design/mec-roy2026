@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Esporta tabella ore (2026-fix15)
+
+Il pulsante PDF è rinominato "Esporta tabella ore": tabella con
+nomi dipendenti, legenda in alto (Lavorato, F Ferie, P Permessi,
+M Malattia, stella Straordinari, A Assente), colori/lettere nei
+giorni e nessuna colonna o riga di totale ore. Rimosso il
+pulsante "Esporta Ore Mese (Excel)". Cache-busting
+`?v=2026-fix15`, cache service worker `mecroy-cache-v24-fix15`.
+
 ## Coda offline evidenziata (2026-fix14)
 
 In Registra Ore, "Registrazioni di oggi" mostra insieme le ore

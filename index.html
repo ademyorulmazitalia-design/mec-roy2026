@@ -93,10 +93,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix14" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix15" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix14" />
+    <link rel="stylesheet" href="style.css?v=2026-fix15" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -107,7 +107,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix14"></script>
+  <script defer src="lingue.js?v=2026-fix15"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -697,12 +697,8 @@
       </div>
 
       <div class="dipendenti-azioni-wrapper">
-        <button onclick="esportaOreMese()" class="btn-info">
-          <i class="fas fa-file-excel"></i> <span data-i18n="dip_esporta_excel">Esporta Ore Mese (Excel)</span>
-        </button>
-        
         <button onclick="esportaPDF()" class="btn-primary">
-          <i class="fas fa-file-pdf"></i> <span data-i18n="dip_esporta_pdf">Esporta PDF</span>
+          <i class="fas fa-file-pdf"></i> <span data-i18n="dip_esporta_pdf">Esporta tabella ore</span>
         </button>
         
         <button onclick="apriModalBackup()" class="btn-primary">
@@ -1449,7 +1445,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix14"></script>
+<script defer src="script.js?v=2026-fix15"></script>
 
 </body>
 </html>
