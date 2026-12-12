@@ -236,6 +236,58 @@ let _ultimoErroreDati = null;
 let _timerSalvaCacheAvvio = null;
 let _caricaDatiInCorso = null;
 let _ultimoTentativoDati = null; // {at, freschi} anti doppia lettura in serie
+// Refresh visivamente fermo (2026-fix8): se i dati freschi sono
+// identici alla cache non si ridisegna nulla; i listener realtime
+// iniziali con gli stessi dati non devono far tremare i valori.
+let _datiFreschiUgualiCache = false;
+let _timerIndicatoreAggiornamento = null;
+let _timerAggiornaUIRealtime = null;
+let _ultimoHtmlCalendario = null;
+let _ultimoHtmlCalendarioDettagliato = null;
+let _chiaveScrollCalendario = null;
+let _ultimoBadgeRichieste = null;
+let _ultimoBadgeNotifiche = null;
+
+function _valoreCanonico(valore) {
+  if (valore === null || valore === undefined) return valore;
+  if (typeof valore.toDate === 'function') return valore.toDate().toISOString();
+  if (valore instanceof Date) return valore.toISOString();
+  if (Array.isArray(valore)) return valore.map(_valoreCanonico);
+  if (typeof valore === 'object') {
+    const out = {};
+    Object.keys(valore).sort().forEach(k => {
+      // Token/password non sono valori visibili: una loro rotazione
+      // non deve ridisegnare la schermata.
+      if (k === 'password' || k === 'token_fcm' || k === 'tokens_fcm') return;
+      if (valore[k] !== undefined) out[k] = _valoreCanonico(valore[k]);
+    });
+    return out;
+  }
+  return valore;
+}
+function _firmaCollezione(arr) {
+  const elementi = (Array.isArray(arr) ? arr : []).map(_valoreCanonico);
+  elementi.sort((a, b) => {
+    const ka = String((a && (a.id ?? a.username ?? a.nome)) ?? '');
+    const kb = String((b && (b.id ?? b.username ?? b.nome)) ?? '');
+    return ka.localeCompare(kb, 'it', { numeric: true })
+      || JSON.stringify(a).localeCompare(JSON.stringify(b));
+  });
+  return JSON.stringify(elementi);
+}
+function collezioniUguali(a, b) {
+  return _firmaCollezione(a) === _firmaCollezione(b);
+}
+function datiUguali(a, b) {
+  if (!a || !b) return false;
+  return ['utenti', 'commesse', 'aziende', 'registrazioni', 'richieste', 'notifiche']
+    .every(k => collezioniUguali(a[k], b[k]));
+}
+function profiliVisibiliUguali(a, b) {
+  if (!a || !b) return false;
+  return JSON.stringify(_valoreCanonico(profiloPerCache(a)))
+    === JSON.stringify(_valoreCanonico(profiloPerCache(b)));
+}
 
 // ✅ FIX #21: variabile foto dichiarata globalmente in cima
 window._fotoNuovoDipendenteBase64 = null;
@@ -532,6 +584,9 @@ async function caricaDatiInterna() {
     utSnap.forEach(d => nuoviDati.utenti.push(profiloDaDocumento(d)));
     unisciLegacy(mainData, nuoviDati);
 
+    // Confronto prima della sostituzione: se è tutto identico a
+    // quanto già a schermo (cache), entraInApp salta il re-render.
+    _datiFreschiUgualiCache = datiCaricati && datiUguali(dati, nuoviDati);
     _migrazioneDatiFatta = mainData.migrazione_fatta === true;
     dati = nuoviDati;
     let maxId = 0;
@@ -550,6 +605,7 @@ async function caricaDatiInterna() {
     return true;
   } catch (e) {
     console.warn('⚠️ Errore caricamento dati freschi:', e);
+    _datiFreschiUgualiCache = false;
     _datiFreschi = false;
     _ultimoErroreDati = e;
     return false;
@@ -602,20 +658,28 @@ function attivaAscoltoRealtime() {
   _unsubscribeSnapshot = _dbFirestore().collection('dati').doc('main').onSnapshot(snap => {
     if (!snap.exists || _stoSalvando) return;
     const remoto = snap.data();
+    const prima = {
+      aziende: dati.aziende, commesse: dati.commesse,
+      registrazioni: dati.registrazioni, richieste: dati.richieste,
+      notifiche: dati.notifiche, utenti: dati.utenti
+    };
     dati.aziende = remoto.aziende || dati.aziende || [];
     dati.commesse = remoto.commesse || dati.commesse || [];
     unisciLegacy(remoto);
-    if (utenteCorrente) aggiornaUIDopoRealtime();
+    // Snapshot iniziale identico ai dati già a schermo: niente UI.
+    if (utenteCorrente && !datiUguali(prima, dati)) aggiornaUIDopoRealtime();
   });
 
   // 2. registrazioni
   _unsubReg = regAscolta(arr => {
+    if (collezioniUguali(dati.registrazioni, arr)) return;
     dati.registrazioni = arr;
     if (utenteCorrente) aggiornaUIDopoRealtime();
   });
 
   // 3. richieste
   _unsubRich = richAscolta(arr => {
+    if (collezioniUguali(dati.richieste, arr)) return;
     dati.richieste = arr;
     if (utenteCorrente) aggiornaUIDopoRealtime();
   });
@@ -624,7 +688,9 @@ function attivaAscoltoRealtime() {
   _unsubNot = notAscolta(arr => {
     const primaVolta = _notificheNote === null;
     if (primaVolta) _notificheNote = new Set(arr.map(n => String(n.id)));
+    const uguali = collezioniUguali(dati.notifiche, arr);
     dati.notifiche = arr;
+    if (uguali) { arr.forEach(n => _notificheNote.add(String(n.id))); return; }
     if (utenteCorrente) {
       aggiornaBadgeNotifiche();
       if (!primaVolta) {
@@ -637,12 +703,20 @@ function attivaAscoltoRealtime() {
 
   // 5. utenti
   _unsubUt = utentiAscolta(arr => {
+    if (collezioniUguali(dati.utenti, arr)) return;
     dati.utenti = arr;
     if (utenteCorrente) aggiornaUIDopoRealtime();
   });
 }
 
 function aggiornaUIDopoRealtime() {
+  if (!utenteCorrente) return;
+  // Più collezioni possono cambiare insieme: un solo re-render
+  // silenzioso invece di 4-5 ridisegni in sequenza.
+  clearTimeout(_timerAggiornaUIRealtime);
+  _timerAggiornaUIRealtime = setTimeout(aggiornaUIDopoRealtimeInterna, 60);
+}
+function aggiornaUIDopoRealtimeInterna() {
   if (!utenteCorrente) return;
   pianificaSalvaCacheAvvio();
   aggiornaBadgeRichieste();
@@ -958,17 +1032,64 @@ function leggiCacheAvvio() {
 function mostraStatoAggiornamento(testo, errore = false) {
   const el = document.getElementById('stato-aggiornamento');
   if (!el) return;
-  if (!testo) { el.style.display = 'none'; el.textContent = ''; return; }
-  el.textContent = testo;
-  el.classList.toggle('errore', !!errore);
-  el.style.display = 'block';
+  clearTimeout(_timerIndicatoreAggiornamento);
+  _timerIndicatoreAggiornamento = null;
+  if (!testo) {
+    if (el.style.display !== 'none') el.style.display = 'none';
+    if (el.textContent) el.textContent = '';
+    return;
+  }
+  const mostra = () => {
+    if (el.textContent !== testo) el.textContent = testo;
+    el.classList.toggle('errore', !!errore);
+    if (el.style.display !== 'block') el.style.display = 'block';
+  };
+  // Refresh normale: se i dati arrivano entro ~800ms l'indicatore
+  // non compare nemmeno. Errori sempre immediati e chiari.
+  if (!errore && testo.includes('Aggiornamento')) {
+    _timerIndicatoreAggiornamento = setTimeout(mostra, 800);
+  } else {
+    mostra();
+  }
 }
 function pannelloAttivo() {
   const panel = document.querySelector('.panel.active');
   return panel ? panel.id.replace('panel-', '') : null;
 }
+function _istantaneaStatoUI() {
+  const valori = {};
+  document.querySelectorAll('#main-page input[id], #main-page select[id], #main-page textarea[id]')
+    .forEach(el => {
+      if (el.type === 'password') return;
+      valori[el.id] = { value: el.value, checked: !!el.checked };
+    });
+  const calScroll = document.querySelector('.cal-tabella-scroll');
+  return {
+    valori,
+    scrollY: window.scrollY || 0,
+    calScrollLeft: calScroll ? calScroll.scrollLeft : null
+  };
+}
+function _ripristinaStatoUI(stato) {
+  if (!stato) return;
+  Object.entries(stato.valori || {}).forEach(([id, v]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.tagName === 'SELECT') {
+      if ([...el.options].some(o => o.value === v.value)) el.value = v.value;
+    } else if (el.type === 'checkbox' || el.type === 'radio') {
+      el.checked = v.checked;
+    } else if (el.value !== v.value) {
+      el.value = v.value;
+    }
+  });
+  const calScroll = document.querySelector('.cal-tabella-scroll');
+  if (calScroll && stato.calScrollLeft !== null) calScroll.scrollLeft = stato.calScrollLeft;
+  if (window.scrollY !== stato.scrollY) window.scrollTo(0, stato.scrollY);
+}
 function configuraEMostraMain(profilo, opzioni = {}) {
   const tabPrima = opzioni.preservaTab ? pannelloAttivo() : null;
+  const statoUI = opzioni.preservaStato ? _istantaneaStatoUI() : null;
   const daLista = dati.utenti.find(u => u.username === profilo.username);
   utenteCorrente = { ...(daLista || {}), ...profiloSenzaPassword(profilo) };
   if (daLista) Object.assign(daLista, utenteCorrente);
@@ -979,14 +1100,30 @@ function configuraEMostraMain(profilo, opzioni = {}) {
   _nmApertoSenzaLogin = false;
   const btnLogout = document.querySelector('.btn-logout');
   if (btnLogout) {
-    btnLogout.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
+    const logoutHtml = '<i class="fas fa-sign-out-alt"></i> Logout';
+    if (btnLogout.innerHTML !== logoutHtml) btnLogout.innerHTML = logoutHtml;
     btnLogout.onclick = logout;
   }
   const ruoloBadge = document.getElementById('user-ruolo');
-  ruoloBadge.textContent = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
-  ruoloBadge.className = 'badge ' + utenteCorrente.ruolo;
+  const ruoloTesto = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
+  if (ruoloBadge.textContent !== ruoloTesto) ruoloBadge.textContent = ruoloTesto;
+  const ruoloClasse = 'badge ' + utenteCorrente.ruolo;
+  if (ruoloBadge.className !== ruoloClasse) ruoloBadge.className = ruoloClasse;
 
   aggiornaFotoHeader();
+  // Pulsanti header decisi subito, non all'evento load: Attiva
+  // notifiche/Diagnostica/Installa non compaiono dopo facendo
+  // spostare Logout. Impronta già attiva: pulsante sincrono.
+  if (typeof aggiornaPulsanteNotifiche === 'function') aggiornaPulsanteNotifiche();
+  if (typeof aggiornaPulsantiInstalla === 'function') aggiornaPulsantiInstalla();
+  try {
+    const btnDisattiva = document.getElementById('btn-disattiva-impronta');
+    if (btnDisattiva) {
+      const bioAttiva = localStorage.getItem('bio_last_user') === utenteCorrente.username
+        && !!localStorage.getItem('bio_credentials_' + utenteCorrente.username);
+      btnDisattiva.style.display = bioAttiva ? 'flex' : 'none';
+    }
+  } catch (e) {}
   inizializzaAppPerUtente(utenteCorrente);
   applicaTraduzioni();
   popolaTendinaLingua();
@@ -995,7 +1132,13 @@ function configuraEMostraMain(profilo, opzioni = {}) {
       && document.getElementById('panel-' + tabPrima)) {
     showTab(tabPrima);
   }
-  if (typeof caricaCalendario === 'function') caricaCalendario();
+  // Niente caricaCalendario extra qui: showTab('calendario') lo ha
+  // già disegnato una volta; il secondo giro faceva tremare i valori.
+  if (statoUI) {
+    _ripristinaStatoUI(statoUI);
+    if (pannelloAttivo() === 'calendario') caricaCalendario();
+    _ripristinaStatoUI(statoUI);
+  }
 
   const mostraMain = () => {
     document.documentElement.classList.remove('sessione-probabile');
@@ -1042,12 +1185,27 @@ async function entraInApp(profilo, opzioni = {}) {
   _entrataInCorso = true;
   try {
     const eraDaCache = _avvioDaCache;
+    const profiloPrima = utenteCorrente;
     _sessioneConfermata = true;
     const freschi = await caricaDati();
-    configuraEMostraMain(profilo, {
-      animazione: opzioni.animazione && !eraDaCache,
-      preservaTab: eraDaCache
-    });
+    const invariato = eraDaCache && freschi && _datiFreschiUgualiCache
+      && profiliVisibiliUguali(profiloPrima, profilo);
+    if (invariato) {
+      // Dati freschi identici alla cache già a schermo: nessun
+      // re-render, nessun valore che trema. Aggiorna solo in
+      // memoria eventuali campi non visibili (token esclusi da UI).
+      utenteCorrente = { ...(utenteCorrente || {}), ...profiloSenzaPassword(profilo) };
+      const daLista = dati.utenti.find(u => u.username === profilo.username);
+      if (daLista) Object.assign(daLista, utenteCorrente);
+      aggiornaBadgeRichieste();
+      aggiornaBadgeNotifiche();
+    } else {
+      configuraEMostraMain(profilo, {
+        animazione: opzioni.animazione && !eraDaCache,
+        preservaTab: eraDaCache,
+        preservaStato: eraDaCache
+      });
+    }
     attivaAscoltoRealtime();
     _avvioDaCache = false;
     if (freschi) {
@@ -2408,10 +2566,14 @@ async function annullaRichiesta(id) {
 
 function aggiornaBadgeRichieste() {
   const pending = dati.richieste.filter(r => r.stato === 'pending').length;
+  if (_ultimoBadgeRichieste === pending) return;
+  _ultimoBadgeRichieste = pending;
   const badge = document.getElementById('badge-richieste');
   if (!badge) return;
-  if (pending > 0) { badge.style.display = 'inline-block'; badge.textContent = pending; }
-  else { badge.style.display = 'none'; }
+  if (pending > 0) {
+    badge.style.display = 'inline-flex';
+    if (badge.textContent !== String(pending)) badge.textContent = pending;
+  } else { badge.style.display = 'none'; }
 }
 
 function mostraRichieste() { showTab('richieste'); }
@@ -2435,13 +2597,15 @@ async function aggiungiNotifica(utente_id, tipo, messaggio, link) {
 function aggiornaBadgeNotifiche() {
   if (!utenteCorrente) return;
   const nonLette = dati.notifiche.filter(n => n.utente_id === utenteCorrente.username && !n.letto).length;
+  if (_ultimoBadgeNotifiche === nonLette) return;
+  _ultimoBadgeNotifiche = nonLette;
   const badge = document.getElementById('badge-notifiche');
   const btn = document.getElementById('btn-notifica');
   const container = document.getElementById('notifiche-container');
   if (!badge) return;
   if (nonLette > 0) {
-    badge.style.display = 'inline-block';
-    badge.textContent = nonLette;
+    badge.style.display = 'inline-flex';
+    if (badge.textContent !== String(nonLette)) badge.textContent = nonLette;
     if (btn) btn.style.color = '#dc3545';
     if (container) container.style.display = 'inline-block';
   } else {
@@ -3313,7 +3477,18 @@ function caricaCalendario() {
   }
 
   const meseNome = t('mese_' + mese);
-  let html = `<h4 style="margin-bottom:15px;color:#333;">${meseNome} ${anno}</h4>`;
+  // Totale mese calcolato e inserito subito nello stesso disegno:
+  // prima arrivava dopo 50ms e spingeva giù tutta la tabella.
+  let totaleGenerale = 0;
+  const prefissoMese = `${anno}-${String(mese).padStart(2, '0')}`;
+  registrazioniPerCalendario().forEach(r => {
+    if (tipoRegistrazione(r) !== 'lavoro') return;
+    if (!dataISO(r.data).startsWith(prefissoMese)) return;
+    if (utenteCorrente.ruolo !== 'admin' && !registrazioneDiDipendente(r, utenteCorrente)) return;
+    totaleGenerale += oreRegistrazione(r);
+  });
+  let html = `<div class="box-totale-mese" style="background:#e8f5e9;border:2px solid #4CAF50;border-radius:10px;padding:8px 15px;margin-bottom:15px;text-align:center;"><h4 style="color:#2e7d32;margin:0;font-size:0.95em;">${t('cal_totale_mese')}: ${meseNome} ${anno}</h4><p style="margin:2px 0;font-size:1.1em;"><strong>${totaleGenerale.toFixed(2)} ${t('cal_ore_lavorate')}</strong></p></div>`;
+  html += `<h4 style="margin-bottom:15px;color:#333;">${meseNome} ${anno}</h4>`;
 
   html += `
     <div class="legenda-calendario-compatta">
@@ -3328,7 +3503,10 @@ function caricaCalendario() {
 
   if (dipendentiDaMostrare.length === 0) {
     html += '<p class="text-muted">Nessun dipendente trovato</p>';
-    output.innerHTML = html;
+    if (_ultimoHtmlCalendario !== html) {
+      _ultimoHtmlCalendario = html;
+      output.innerHTML = html;
+    }
     return;
   }
 
@@ -3463,21 +3641,32 @@ function caricaCalendario() {
   });
 
   html += '</tbody></table></div>';
+  // Stesso HTML già a schermo: non toccare il DOM. È il caso del
+  // refresh con dati freschi identici alla cache.
+  if (_ultimoHtmlCalendario === html && output.querySelector('.cal-tabella')) return;
+  const scrollPrima = output.querySelector('.cal-tabella-scroll');
+  const scrollLeftPrima = scrollPrima ? scrollPrima.scrollLeft : null;
+  _ultimoHtmlCalendario = html;
+  _ultimoHtmlCalendarioDettagliato = null;
   output.innerHTML = html;
-  // Apri il calendario già sulla settimana corrente.
-  requestAnimationFrame(() => {
-    const scrollBox = output.querySelector('.cal-tabella-scroll');
-    const oggi = new Date();
-    if (scrollBox && mese === oggi.getMonth() + 1 && anno === oggi.getFullYear()) {
-      const colonnaGiorno = 31;
-      const nomeLarghezza = 98;
-      scrollBox.scrollLeft = Math.max(0, nomeLarghezza + (oggi.getDate() - 4) * colonnaGiorno - scrollBox.clientWidth / 2);
+  const scrollBox = output.querySelector('.cal-tabella-scroll');
+  if (scrollBox) {
+    const chiaveScroll = [mese, anno, utenteFilter || '', utenteCorrente.username].join('|');
+    if (scrollLeftPrima !== null && _chiaveScrollCalendario === chiaveScroll) {
+      // Re-render con dati cambiati: stessa posizione, niente salto.
+      scrollBox.scrollLeft = scrollLeftPrima;
+    } else {
+      // Prima apertura su questo mese/filtro: settimana corrente,
+      // impostata subito (niente requestAnimationFrame tardivo).
+      const oggi = new Date();
+      if (mese === oggi.getMonth() + 1 && anno === oggi.getFullYear()) {
+        const colonnaGiorno = 31;
+        const nomeLarghezza = 98;
+        scrollBox.scrollLeft = Math.max(0, nomeLarghezza + (oggi.getDate() - 4) * colonnaGiorno - scrollBox.clientWidth / 2);
+      }
+      _chiaveScrollCalendario = chiaveScroll;
     }
-  });
-
-  setTimeout(() => {
-    if (output && !output.innerHTML.includes(t('cal_totale_mese'))) mostraTotaliMese();
-  }, 50);
+  }
 }
 
 function mostraTotaliMese() {
@@ -3499,13 +3688,21 @@ function mostraTotaliMese() {
 
   const container = document.getElementById('calendario-output');
   if (container) {
-    // ⭐ VERSIONE COMPATTA: Niente frase "Dipendenti attivi", testo più piccolo
-    const totaliHTML = `
-      <div class="box-totale-mese" style="background:#e8f5e9;border:2px solid #4CAF50;border-radius:10px;padding:8px 15px;margin-bottom:15px;text-align:center;">
-        <h4 style="color:#2e7d32;margin:0;font-size:0.95em;">${t('cal_totale_mese')}: ${meseNome} ${anno}</h4>
-        <p style="margin:2px 0;font-size:1.1em;"><strong>${totaleGenerale.toFixed(2)} ${t('cal_ore_lavorate')}</strong></p>
-      </div>`;
-    container.innerHTML = totaliHTML + container.innerHTML;
+    const titolo = `${t('cal_totale_mese')}: ${meseNome} ${anno}`;
+    const valore = `${totaleGenerale.toFixed(2)} ${t('cal_ore_lavorate')}`;
+    const box = container.querySelector('.box-totale-mese');
+    if (box) {
+      // Già presente (disegnato insieme alla tabella): aggiorna
+      // solo i testi se cambiati, mai reinserirlo spostando tutto.
+      const h4 = box.querySelector('h4');
+      const strong = box.querySelector('strong');
+      if (h4 && h4.textContent !== titolo) h4.textContent = titolo;
+      if (strong && strong.textContent !== valore) strong.textContent = valore;
+      return;
+    }
+    const totaliHTML = `<div class="box-totale-mese" style="background:#e8f5e9;border:2px solid #4CAF50;border-radius:10px;padding:8px 15px;margin-bottom:15px;text-align:center;"><h4 style="color:#2e7d32;margin:0;font-size:0.95em;">${titolo}</h4><p style="margin:2px 0;font-size:1.1em;"><strong>${valore}</strong></p></div>`;
+    container.insertAdjacentHTML('afterbegin', totaliHTML);
+    _ultimoHtmlCalendario = null;
   }
 }
 
@@ -3675,7 +3872,11 @@ function caricaCalendarioDettagliato() {
   } else {
     headerHTML = `<div class="calendario-dettagliato-info"><h3><i class="fas fa-chart-bar"></i> Riepilogo ${meseNome} ${anno} — ${dipendentiDaMostrare.length} dipendenti</h3><div class="info-totali"><span>📊 ${registrazioniTotali} registrazioni totali</span><span>⏱️ Totale: ${totaleMese.toFixed(2)}h</span></div></div>`;
   }
-  output.innerHTML = headerHTML + html;
+  const htmlCompleto = headerHTML + html;
+  if (_ultimoHtmlCalendarioDettagliato === htmlCompleto && output.innerHTML) return;
+  _ultimoHtmlCalendarioDettagliato = htmlCompleto;
+  _ultimoHtmlCalendario = null;
+  output.innerHTML = htmlCompleto;
 }
 
 // ============================================
@@ -5838,7 +6039,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix7';
+const APP_VERSION = '2026-fix8';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -6730,11 +6931,13 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('main-page').style.display = 'none';
   }
 
-  const adesso = new Date();
-  const calMese = document.getElementById('cal-mese');
-  const calAnno = document.getElementById('cal-anno');
-  if (calMese) calMese.value = adesso.getMonth() + 1;
-  if (calAnno) calAnno.value = adesso.getFullYear();
+  if (!daCache) {
+    const adesso = new Date();
+    const calMese = document.getElementById('cal-mese');
+    const calAnno = document.getElementById('cal-anno');
+    if (calMese) calMese.value = adesso.getMonth() + 1;
+    if (calAnno) calAnno.value = adesso.getFullYear();
+  }
 
   // I dati si caricano solo dopo l'autenticazione (entraInApp):
   // con le regole Firestore chiuse non sono leggibili da sloggati.
@@ -6949,8 +7152,11 @@ function aggiornaFotoHeader() {
   // Cerchiamo l'utente aggiornato nell'array per vedere se ha una foto
   const utente = dati.utenti.find(u => u.username === utenteCorrente.username);
   
-  if (utente && utente.foto) {
-    container.innerHTML = `<img src="${utente.foto}" alt="foto" style="width: 100%; height: 100%; object-fit: cover;">`;
+  const foto = (utente && utente.foto) || '';
+  if (container.dataset.fotoCorrente === foto && container.innerHTML) return;
+  container.dataset.fotoCorrente = foto;
+  if (foto) {
+    container.innerHTML = `<img src="${foto}" alt="foto" width="28" height="28" style="width: 100%; height: 100%; object-fit: cover; display:block;">`;
   } else {
     // Se non ha la foto, mostriamo l'omino di default
     container.innerHTML = '<i class="fas fa-user" style="color: #6c7a78; font-size: 0.9em;"></i>';

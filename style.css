@@ -5984,3 +5984,56 @@ body.dark-mode::before {
 #stato-aggiornamento.errore { background: rgba(140,35,45,.94); }
 .dark-mode #stato-aggiornamento { background: rgba(46,122,105,.94); }
 .dark-mode #stato-aggiornamento.errore { background: rgba(150,70,78,.95); }
+
+/* 2026-fix8: refresh visivamente fermo. Valori con cifre tabulari
+   e spazi riservati: quando un numero cambia, niente si sposta. */
+html { scrollbar-gutter: stable; }
+body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
+.badge, .badge-inline, .badge-notifica-rossa, #stato-aggiornamento {
+  font-variant-numeric: tabular-nums;
+}
+#stato-aggiornamento {
+  min-width: 168px; text-align: center; transition: none !important;
+  animation: none !important;
+}
+#stato-aggiornamento.errore { min-width: 0; }
+.logout-row { min-height: 34px; }
+.logout-row > button { min-height: 32px; transition: none !important; }
+.user-badge .badge { min-width: 52px; text-align: center; }
+#header-user-foto { flex: 0 0 28px; }
+.badge-notifica-rossa, .badge-inline {
+  min-width: 18px; height: 18px; padding: 0 5px !important;
+  align-items: center; justify-content: center; text-align: center;
+  line-height: 18px; box-sizing: border-box;
+}
+.box-totale-mese { min-height: 54px; box-sizing: border-box; }
+.box-totale-mese strong {
+  display: inline-block; min-width: 13ch; text-align: center;
+}
+.cal-tabella { table-layout: fixed; }
+.cal-tabella th, .cal-tabella td {
+  width: 31px; min-width: 31px; max-width: 31px; height: 28px;
+  box-sizing: border-box; white-space: nowrap; overflow: hidden;
+  transition: none !important; animation: none !important;
+}
+.cal-tabella th.cal-nome-sticky, .cal-tabella td.cal-nome-sticky {
+  width: 98px; min-width: 98px; max-width: 98px;
+  text-overflow: ellipsis;
+}
+.cal-tabella th:last-child, .cal-tabella td:last-child {
+  width: 66px; min-width: 66px; max-width: 66px;
+}
+.info-totali span, .giorno-totale {
+  display: inline-block; min-width: 12ch; text-align: center;
+  transition: none !important; animation: none !important;
+}
+.box-totale-mese, .box-totale-mese h4, .box-totale-mese p,
+.badge, .badge-inline, .badge-notifica-rossa {
+  transition: none !important; animation: none !important;
+}
+/* Icone Font Awesome asincrone: spazio già riservato, quando il
+   font arriva l'icona compare senza allargare i pulsanti. */
+.fas, .fa-solid, .fa-regular {
+  display: inline-block; width: 1.25em; min-width: 1.25em;
+  text-align: center; flex: 0 0 auto;
+}

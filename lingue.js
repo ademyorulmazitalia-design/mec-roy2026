@@ -1304,12 +1304,13 @@ function applicaTraduzioni() {
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const chiave = el.getAttribute('data-i18n');
     const valore = t(chiave);
-    if (valore) el.textContent = valore;
+    // Riscrivere lo stesso testo fa ridisegnare i valori al refresh.
+    if (valore && el.textContent !== valore) el.textContent = valore;
   });
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     const chiave = el.getAttribute('data-i18n-placeholder');
     const valore = t(chiave);
-    if (valore) el.placeholder = valore;
+    if (valore && el.placeholder !== valore) el.placeholder = valore;
   });
 }
 
@@ -1325,12 +1326,17 @@ function caricaLinguaSalvata(username) {
 function popolaTendinaLingua() {
   const select = document.getElementById('select-lingua');
   if (!select) return;
-  select.innerHTML = '';
-  Object.keys(LINGUE_DISPONIBILI).forEach(codice => {
-    const sigla = codice.toUpperCase(); // Trasforma 'it' in 'IT'
-    select.innerHTML += `<option value="${codice}">${sigla}</option>`;
-  });
-  select.value = _linguaCorrente;
+  const codici = Object.keys(LINGUE_DISPONIBILI);
+  const giaPopolata = select.options.length === codici.length
+    && codici.every((codice, i) => select.options[i].value === codice);
+  if (!giaPopolata) {
+    select.innerHTML = '';
+    codici.forEach(codice => {
+      const sigla = codice.toUpperCase(); // Trasforma 'it' in 'IT'
+      select.innerHTML += `<option value="${codice}">${sigla}</option>`;
+    });
+  }
+  if (select.value !== _linguaCorrente) select.value = _linguaCorrente;
 }
 
 // Helper: nome mese tradotto

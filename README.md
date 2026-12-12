@@ -208,3 +208,9 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - Sessione Auth e dati freschi si aggiornano in sottofondo con un piccolo indicatore "Aggiornamento…"; le letture Firestore sono in parallelo e la sostituzione è atomica: i dati freschi rimpiazzano la cache solo se tutte le letture riescono, senza doppioni né mezze collezioni.
 - Se l'aggiornamento fallisce, compare "Dati non aggiornati: controlla la connessione": i dati vecchi non sono mascherati da nuovi.
 - Sicurezza: la cache di avvio non contiene password né token FCM, vale solo per l'ultimo utente ricordato su quel telefono (max 30 giorni), viene cancellata al logout e se la sessione non risulta valida; con impronta attiva non viene mai mostrata prima dello sblocco. Primo accesso senza cache: comportamento precedente. Numeri Mancanti senza login invariato.
+
+## Refresh visivamente fermo (2026-fix8)
+- Se i dati freschi sono identici alla cache di avvio, nessun re-render: la schermata resta ferma, valori inclusi. Anche gli snapshot realtime iniziali identici vengono ignorati e più cambiamenti insieme producono un solo aggiornamento silenzioso.
+- Totale mese disegnato insieme alla tabella Calendario (prima inserito dopo 50ms, spingeva giù i valori); scroll orizzontale del calendario preservato nei re-render; tab, filtri e scroll pagina preservati quando i dati cambiano davvero.
+- Indicatore "Aggiornamento…" mostrato solo se l'aggiornamento dura più di circa 800ms: nei refresh normali non compare nemmeno. Errori sempre immediati.
+- Cifre tabulari e spazi riservati per badge, totale mese, celle calendario e pulsanti header; niente transizioni/animazioni sui valori; pulsanti Attiva notifiche/Diagnostica/Installa/impronta decisi subito, non all'evento load.
