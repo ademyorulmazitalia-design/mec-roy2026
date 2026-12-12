@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="style.css" />
 
   <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-messaging-compat.js"></script>
 
@@ -516,11 +517,11 @@
         <div class="form-row">
           <div class="form-group">
             <label><i class="fas fa-user-tag"></i> <span data-i18n="dip_username">Username *</span></label>
-            <input type="text" id="dip-username" placeholder="Username" />
+            <input type="text" id="dip-username" placeholder="Username" autocomplete="off" autocapitalize="none" />
           </div>
           <div class="form-group">
             <label><i class="fas fa-lock"></i> <span data-i18n="dip_password">Password *</span></label>
-            <input type="text" id="dip-password" placeholder="Password" />
+            <input type="password" id="dip-password" placeholder="Password (min 6 caratteri)" autocomplete="new-password" />
           </div>
         </div>
         <div class="form-row">
@@ -739,17 +740,52 @@
     </div>
     <div class="modal-body">
       <div class="form-group">
+        <label data-i18n="mod_pwd_attuale">Password Attuale *</label>
+        <input type="password" id="password-attuale" placeholder="Inserisci password attuale" autocomplete="current-password" />
+      </div>
+      <div class="form-group">
         <label data-i18n="mod_pwd_nuova">Nuova Password *</label>
-        <input type="text" id="nuova-password" placeholder="Inserisci nuova password" />
+        <input type="password" id="nuova-password" placeholder="Inserisci nuova password (min 6 caratteri)" autocomplete="new-password" />
       </div>
       <div class="form-group">
         <label data-i18n="mod_pwd_conferma">Conferma Password *</label>
-        <input type="text" id="conferma-password" placeholder="Conferma nuova password" />
+        <input type="password" id="conferma-password" placeholder="Conferma nuova password" autocomplete="new-password" />
       </div>
       <button onclick="salvaNuovaPassword()" class="btn-primary" style="width:100%;">
         <i class="fas fa-save"></i> <span data-i18n="mod_pwd_salva">Salva Password</span>
       </button>
       <div id="msg-password" style="margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODALE MIGRAZIONE PASSWORD (vecchia password troppo corta) ===== -->
+<div id="modal-migrazione-password" class="modal">
+  <div class="modal-content" style="max-width:400px;">
+    <div class="modal-header">
+      <h2><i class="fas fa-key"></i> <span data-i18n="mig_pwd_titolo">Scegli una nuova password</span></h2>
+      <span class="modal-close" onclick="annullaMigrazionePassword()">&times;</span>
+    </div>
+    <div class="modal-body">
+      <p style="color:#666;margin-bottom:15px;font-size:0.9em;" data-i18n="mig_pwd_testo">
+        La tua vecchia password è troppo corta per il nuovo sistema di accesso.
+        Scegline una nuova di almeno 6 caratteri: da ora userai questa per entrare.
+      </p>
+      <div class="form-group">
+        <label data-i18n="mod_pwd_nuova">Nuova Password *</label>
+        <input type="password" id="mig-pwd-nuova" placeholder="Nuova password (min 6 caratteri)" autocomplete="new-password" />
+      </div>
+      <div class="form-group">
+        <label data-i18n="mod_pwd_conferma">Conferma Password *</label>
+        <input type="password" id="mig-pwd-conferma" placeholder="Conferma nuova password" autocomplete="new-password" />
+      </div>
+      <button onclick="confermaMigrazionePassword()" class="btn-primary" style="width:100%;">
+        <i class="fas fa-save"></i> <span data-i18n="mig_pwd_salva">Salva e entra</span>
+      </button>
+      <button onclick="annullaMigrazionePassword()" class="btn-info" style="width:100%;margin-top:8px;">
+        <span data-i18n="mig_pwd_annulla">Annulla</span>
+      </button>
+      <div id="mig-pwd-msg" style="margin-top:10px;"></div>
     </div>
   </div>
 </div>
@@ -1104,7 +1140,7 @@
       </p>
       <div class="form-group">
         <label>Password Admin *</label>
-        <input type="password" id="nm-admin-password" placeholder="Inserisci password admin" />
+        <input type="password" id="nm-admin-password" placeholder="Inserisci password admin" autocomplete="current-password" />
       </div>
       <button onclick="nmConfermaCancellazione()" class="btn-danger" style="width:100%;">
         <i class="fas fa-trash"></i> Cancella Commessa
@@ -1221,7 +1257,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script src="script.js"></script>
+<script src="script.js?v=2026-auth1"></script>
 
 <script>
   // Controllo se Firebase è stato caricato

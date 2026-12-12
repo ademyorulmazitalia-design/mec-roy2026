@@ -33,6 +33,93 @@ const firebaseConfig = {
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
+const auth = (typeof firebase.auth === 'function') ? firebase.auth() : null;
+
+// ============================================
+// FIREBASE AUTHENTICATION (login con nome utente)
+// ============================================
+// L'interfaccia continua a chiedere il nome utente. Internamente lo
+// convertiamo in un'email sintetica su un dominio riservato
+// (example.com non riceve posta): es. "Mario.Rossi" ->
+// "mario.rossi@mec-roy.example.com". Firebase Auth accetta questo
+// formato (parte locale: lettere minuscole, cifre, punto, trattino,
+// underscore; max 64 caratteri). Il nome utente originale resta
+// l'identificativo usato in tutta l'app e come ID documento in
+// Firestore (collezione "utenti"); nel profilo salviamo authUid e
+// authEmail per collegare profilo e account Auth.
+const AUTH_EMAIL_DOMAIN = 'mec-roy.example.com';
+
+function normalizzaUsername(username) {
+  return String(username || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')        // rimuove gli accenti
+    .replace(/[^a-z0-9._-]+/g, '-')          // tutto il resto -> trattino
+    .replace(/\.{2,}/g, '.')                 // niente punti doppi
+    .replace(/^[._-]+|[._-]+$/g, '');        // niente simboli ai bordi
+}
+
+function emailSintetica(username) {
+  const normalizzato = normalizzaUsername(username);
+  if (!normalizzato || normalizzato.length > 64) return null;
+  return normalizzato + '@' + AUTH_EMAIL_DOMAIN;
+}
+
+// Messaggi di errore Auth chiari, nella lingua scelta (fallback italiano)
+function messaggioErroreAuth(err) {
+  const codice = err && err.code ? err.code : '';
+  const messaggi = {
+    'auth/invalid-credential': t('auth_errore_credenziali'),
+    'auth/invalid-login-credentials': t('auth_errore_credenziali'),
+    'auth/user-not-found': t('auth_errore_credenziali'),
+    'auth/wrong-password': t('auth_errore_credenziali'),
+    'auth/network-request-failed': t('auth_errore_rete'),
+    'auth/too-many-requests': t('auth_errore_troppi_tentativi'),
+    'auth/operation-not-allowed': t('auth_errore_non_abilitato'),
+    'auth/weak-password': t('auth_errore_password_debole'),
+    'auth/email-already-in-use': t('auth_errore_gia_migrato'),
+    'auth/invalid-email': t('auth_errore_username'),
+    'auth/requires-recent-login': t('auth_errore_rilogin'),
+    'permission-denied': t('auth_errore_permessi'),
+    'firestore/permission-denied': t('auth_errore_permessi')
+  };
+  return messaggi[codice] || (err && err.message ? err.message : t('auth_errore_generico'));
+}
+
+async function impostaPersistenzaAuth(ricordami) {
+  const persistenza = ricordami
+    ? firebase.auth.Auth.Persistence.LOCAL
+    : firebase.auth.Auth.Persistence.SESSION;
+  await auth.setPersistence(persistenza);
+}
+
+function profiloSenzaPassword(utente) {
+  const profilo = { ...(utente || {}) };
+  delete profilo.password;
+  return profilo;
+}
+
+// Pulizia una tantum delle vecchie credenziali salvate in chiaro
+// (versioni precedenti dell'app) e delle password eventualmente
+// presenti nella cache locale dei dati.
+function pulisciCredenzialiLegacyLocali() {
+  try {
+    localStorage.removeItem('ricordami_password');
+    const saved = localStorage.getItem('datiLavoroV2');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && Array.isArray(parsed.utenti)) {
+        let modificato = false;
+        parsed.utenti.forEach(u => {
+          if (u && 'password' in u) { delete u.password; modificato = true; }
+        });
+        if (modificato) localStorage.setItem('datiLavoroV2', JSON.stringify(parsed));
+      }
+    }
+  } catch (e) { /* pulizia non bloccante */ }
+}
+pulisciCredenzialiLegacyLocali();
 
 // ✅ Nuova sintassi Firebase v10 (rimuove l'avviso di deprecazione)
 db.settings({
@@ -55,6 +142,7 @@ let utenteCorrente = null;
 let prossimoId = 1;
 let commessaCorrenteDettaglio = null;
 let datiCaricati = false;
+let _migrazioneDatiFatta = false;
 
 // ✅ FIX #21: variabile foto dichiarata globalmente in cima
 window._fotoNuovoDipendenteBase64 = null;
@@ -172,10 +260,15 @@ function notAscolta(callback) {
 // ─── UTENTI ────────────────────────────────
 async function utenteSalva(utente) {
   if (!utente.username) throw new Error('username mancante');
-  await _dbFirestore().collection('utenti').doc(utente.username).set(utente);
+  // La password non va MAI salvata in Firestore: la gestisce Firebase Auth.
+  await _dbFirestore().collection('utenti').doc(utente.username).set(profiloSenzaPassword(utente));
 }
 async function utenteAggiorna(username, datiNuovi) {
-  await _dbFirestore().collection('utenti').doc(username).update(datiNuovi);
+  const datiPuliti = { ...(datiNuovi || {}) };
+  // Consenti solo la cancellazione esplicita del vecchio campo password
+  // (FieldValue.delete), mai la scrittura di un valore.
+  if ('password' in datiPuliti && typeof datiPuliti.password === 'string') delete datiPuliti.password;
+  await _dbFirestore().collection('utenti').doc(username).update(datiPuliti);
 }
 async function utenteCancella(username) {
   await _dbFirestore().collection('utenti').doc(username).delete();
@@ -183,9 +276,20 @@ async function utenteCancella(username) {
 function utentiAscolta(callback) {
   return _dbFirestore().collection('utenti').onSnapshot(snap => {
     const arr = [];
-    snap.forEach(d => arr.push(d.data()));
+    snap.forEach(d => arr.push(profiloDaDocumento(d)));
     callback(arr);
   });
+}
+
+// Converte un documento utente in profilo applicativo: mai la password
+// in memoria/UI. Se il vecchio campo password è ancora presente e non
+// c'è un account Auth collegato, l'utente è "da migrare".
+function profiloDaDocumento(doc) {
+  const datiDoc = doc.data() || {};
+  const profilo = profiloSenzaPassword(datiDoc);
+  if (!profilo.username) profilo.username = doc.id;
+  if (datiDoc.password && !profilo.authUid) profilo.authMigrato = false;
+  return profilo;
 }
 
 // ============================================
@@ -213,6 +317,7 @@ async function caricaDati() {
         if (!dati.aziende) dati.aziende = [{ id: 1, nome: 'MEC-ROY srls' }];
         if (!dati.commesse) dati.commesse = [];
         if (!dati.utenti) dati.utenti = [];
+        dati.utenti = dati.utenti.map(u => profiloSenzaPassword(u));
         if (!dati.registrazioni) dati.registrazioni = [];
         if (!dati.richieste) dati.richieste = [];
         if (!dati.notifiche) dati.notifiche = [];
@@ -221,9 +326,10 @@ async function caricaDati() {
         console.warn('⚠️ localStorage corrotto:', e);
       }
     }
-    // Default
+    // Default: nessun utente predefinito. Gli account si creano da
+    // Firebase Authentication / pannello Dipendenti (vedi README).
     dati = {
-      utenti: [{ username: 'admin', password: 'admin123', nome: 'Admin', cognome: 'Sistema', ruolo: 'admin' }],
+      utenti: [],
       commesse: [], registrazioni: [], richieste: [], notifiche: [],
       aziende: [{ id: 1, nome: 'MEC-ROY srls' }]
     };
@@ -231,6 +337,7 @@ async function caricaDati() {
   }
 
   // 2. Copia base
+  _migrazioneDatiFatta = mainData.migrazione_fatta === true;
   dati.aziende = mainData.aziende || [{ id: 1, nome: 'MEC-ROY srls' }];
   dati.commesse = mainData.commesse || [];
   dati.registrazioni = [];
@@ -250,7 +357,7 @@ async function caricaDati() {
     regSnap.forEach(d => dati.registrazioni.push(d.data()));
     richSnap.forEach(d => dati.richieste.push(d.data()));
     notSnap.forEach(d => dati.notifiche.push(d.data()));
-    utSnap.forEach(d => dati.utenti.push(d.data()));
+    utSnap.forEach(d => dati.utenti.push(profiloDaDocumento(d)));
   } catch (e) {
     console.warn('⚠️ Errore lettura sottocollezioni:', e);
   }
@@ -275,8 +382,20 @@ async function salvaDati() {
       aziende: dati.aziende || [],
       commesse: dati.commesse || []
     };
+    // Se la vecchia migrazione è già stata fatta, rimuovi gli array
+    // legacy da dati/main: contenevano anche le vecchie password.
+    if (_migrazioneDatiFatta) {
+      const cancella = firebase.firestore.FieldValue.delete();
+      daSalvare.utenti = cancella;
+      daSalvare.registrazioni = cancella;
+      daSalvare.richieste = cancella;
+      daSalvare.notifiche = cancella;
+    }
     await _dbFirestore().collection('dati').doc('main').set(daSalvare, { merge: true });
-    try { localStorage.setItem('datiLavoroV2', JSON.stringify(dati)); } catch (e) {}
+    try {
+      const copiaCache = { ...dati, utenti: (dati.utenti || []).map(u => profiloSenzaPassword(u)) };
+      localStorage.setItem('datiLavoroV2', JSON.stringify(copiaCache));
+    } catch (e) {}
   } catch (err) {
     console.warn('⚠️ Errore salvataggio dati/main:', err);
   } finally {
@@ -425,114 +544,203 @@ async function hashPassword(password, salt) {
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// ============================================
+// LOGIN CON FIREBASE AUTHENTICATION
+// ============================================
+// Flusso:
+// 1. Prova l'accesso Firebase Auth (email sintetica dal nome utente).
+// 2. Se l'account Auth non esiste ancora, verifica la vecchia
+//    password salvata in Firestore (hash SHA-256 o testo in chiaro,
+//    solo durante la transizione) e, se corretta, crea l'account
+//    Auth con la password inserita e rimuove il campo password dal
+//    profilo. Da quel momento la password vive solo in Firebase Auth.
+// 3. Se l'account Auth esiste già con una password diversa, NON si
+//    entra con la vecchia password: va usata quella nuova.
 let _loginInCorso = false;
+let _entrataInCorso = false;
+let _bioVerificato = false;       // impronta già verificata in questa sessione
+let _nmApertoSenzaLogin = false;  // Numeri Mancanti aperto dalla schermata di login
+let _risolviMigrazionePassword = null;
 
-async function login() {
-  // 🛑 FIX DEFINITIVO: Blocca l'esecuzione se è già in corso un login
-  if (_loginInCorso) return;
-  _loginInCorso = true;
+async function verificaPasswordLegacy(profilo, password) {
+  if (!profilo || typeof profilo.password !== 'string' || !profilo.password) return false;
+  if (/^[a-f0-9]{64}$/.test(profilo.password)) {
+    const hashInserito = await hashPassword(password, profilo.username);
+    return profilo.password === hashInserito;
+  }
+  return profilo.password === password;
+}
 
+async function leggiProfilo(username) {
+  const snap = await _dbFirestore().collection('utenti').doc(username).get();
+  if (!snap.exists) return null;
+  const datiDoc = snap.data() || {};
+  return { ...datiDoc, username: datiDoc.username || snap.id };
+}
+
+async function leggiProfiloPerAuth(user, usernameHint, opzioni = {}) {
+  if (usernameHint) {
+    const profilo = await leggiProfilo(usernameHint);
+    if (profilo && (!profilo.authUid || profilo.authUid === user.uid)) return profilo;
+    // Nome utente digitato a mano: se il suo profilo è collegato a un
+    // altro account Auth è un errore di credenziali. Nel ripristino
+    // sessione invece l'hint può essere vecchio: si cerca per authUid.
+    if (profilo && profilo.authUid && profilo.authUid !== user.uid && opzioni.strictHint) return profilo;
+  }
+  const snap = await _dbFirestore().collection('utenti')
+    .where('authUid', '==', user.uid).limit(1).get();
+  if (!snap.empty) {
+    const doc = snap.docs[0];
+    const datiDoc = doc.data() || {};
+    return { ...datiDoc, username: datiDoc.username || doc.id };
+  }
+  if (user.displayName && user.displayName !== usernameHint) {
+    return leggiProfilo(user.displayName);
+  }
+  return null;
+}
+
+// Collega il profilo all'account Auth e rimuove la vecchia password.
+async function sincronizzaProfiloAuth(profilo, user) {
+  if (profilo.authUid && profilo.authUid !== user.uid) {
+    const err = new Error(t('auth_errore_credenziali'));
+    err.code = 'auth/invalid-credential';
+    throw err;
+  }
+  const aggiornamenti = {};
+  if (profilo.authUid !== user.uid) aggiornamenti.authUid = user.uid;
+  if (profilo.authEmail !== user.email) aggiornamenti.authEmail = user.email;
+  if (!profilo.authMigrato) aggiornamenti.authMigrato = true;
+  if ('password' in profilo) aggiornamenti.password = firebase.firestore.FieldValue.delete();
+  if (Object.keys(aggiornamenti).length > 0) {
+    await _dbFirestore().collection('utenti').doc(profilo.username).update(aggiornamenti);
+  }
+  const profiloPulito = profiloSenzaPassword(profilo);
+  profiloPulito.authUid = user.uid;
+  profiloPulito.authEmail = user.email;
+  profiloPulito.authMigrato = true;
+  return profiloPulito;
+}
+
+function salvaRicordami(username, attivo) {
+  // Mai la password in localStorage: la sessione la mantiene Firebase
+  // Auth (persistenza LOCAL). Qui salviamo solo il nome utente.
+  localStorage.removeItem('ricordami_password');
+  if (attivo) {
+    localStorage.setItem('ricordami_username', username);
+    localStorage.setItem('ricordami_attivo', 'true');
+  } else {
+    localStorage.removeItem('ricordami_username');
+    localStorage.removeItem('ricordami_attivo');
+  }
+}
+
+function mostraErroreLogin(messaggio) {
   const erroreDiv = document.getElementById('errore');
-
-  // ✅ FIX #1: Retry automatico se i dati non sono pronti (max 8 secondi)
-  if (!dati || !dati.utenti || dati.utenti.length === 0) {
-    erroreDiv.innerHTML = "⏳ Connessione in corso...";
+  if (erroreDiv) {
+    erroreDiv.textContent = messaggio;
     erroreDiv.style.display = 'block';
-    
-    const inizio = Date.now();
-    while ((!dati || !dati.utenti || dati.utenti.length === 0) && Date.now() - inizio < 8000) {
-      await new Promise(r => setTimeout(r, 300));
-    }
-    
-    if (!dati || !dati.utenti || dati.utenti.length === 0) {
-      erroreDiv.innerHTML = "❌ Impossibile connettersi al server. Controlla la rete e riprova.";
-      _loginInCorso = false;
-      return;
-    }
-    erroreDiv.style.display = 'none';
   }
-
-  const username = document.getElementById('username').value;
-  const password = document.getElementById('password').value;
-  const ricordami = document.getElementById('ricordami').checked;
-
-  // ✅ FIX #8: Controllo password con Hash SHA-256 (con migrazione automatica)
-  let utente = null;
-  const utenteTrovato = dati.utenti.find(u => u.username === username);
-
-  if (utenteTrovato) {
-    if (/^[a-f0-9]{64}$/.test(utenteTrovato.password)) {
-      // La password nel DB è già un hash -> confrontiamo l'hash
-      const hashInserito = await hashPassword(password, username);
-      if (utenteTrovato.password === hashInserito) utente = utenteTrovato;
-    } else {
-      // La password nel DB è vecchia (in chiaro) -> confronto diretto e migrazione
-      if (utenteTrovato.password === password) {
-        utente = utenteTrovato;
-        utente.password = await hashPassword(password, username);
-        await utenteSalva(utente);
-        console.log('🔐 Password migrata automaticamente per:', username);
-      }
-    }
+  const loginBox = document.querySelector('.login-box');
+  if (loginBox) {
+    loginBox.classList.remove('shake');
+    void loginBox.offsetWidth;
+    loginBox.classList.add('shake');
+    setTimeout(() => loginBox.classList.remove('shake'), 550);
   }
+}
 
-  if (utente) {
-    utenteCorrente = utente;
-    salvaSessione(utente.username);
-    caricaLinguaSalvata(utente.username);
+// Modale per scegliere una nuova password (>= 6 caratteri, minimo
+// Firebase Auth) quando la vecchia password è troppo corta per la
+// migrazione. Restituisce la nuova password o null se annullato.
+function chiediNuovaPasswordMigrazione() {
+  return new Promise(resolve => {
+    const modal = document.getElementById('modal-migrazione-password');
+    if (!modal) { resolve(null); return; }
+    _risolviMigrazionePassword = resolve;
+    document.getElementById('mig-pwd-nuova').value = '';
+    document.getElementById('mig-pwd-conferma').value = '';
+    document.getElementById('mig-pwd-msg').innerHTML = '';
+    modal.classList.add('active');
+    setTimeout(() => document.getElementById('mig-pwd-nuova').focus(), 200);
+  });
+}
+function confermaMigrazionePassword() {
+  const nuova = document.getElementById('mig-pwd-nuova').value;
+  const conferma = document.getElementById('mig-pwd-conferma').value;
+  const msg = document.getElementById('mig-pwd-msg');
+  if (!nuova || nuova.length < 6) {
+    msg.innerHTML = '<div class="error">' + t('auth_errore_password_debole') + '</div>';
+    return;
+  }
+  if (nuova !== conferma) {
+    msg.innerHTML = '<div class="error">' + t('auth_errore_password_diverse') + '</div>';
+    return;
+  }
+  document.getElementById('modal-migrazione-password').classList.remove('active');
+  if (_risolviMigrazionePassword) _risolviMigrazionePassword(nuova);
+  _risolviMigrazionePassword = null;
+}
+function annullaMigrazionePassword() {
+  document.getElementById('modal-migrazione-password')?.classList.remove('active');
+  if (_risolviMigrazionePassword) _risolviMigrazionePassword(null);
+  _risolviMigrazionePassword = null;
+}
 
-    if (ricordami) {
-      localStorage.setItem('ricordami_username', username);
-      localStorage.setItem('ricordami_password', password);
-      localStorage.setItem('ricordami_attivo', 'true');
-    } else {
-      localStorage.removeItem('ricordami_username');
-      localStorage.removeItem('ricordami_password');
-      localStorage.removeItem('ricordami_attivo');
+// Ingresso nell'app dopo autenticazione riuscita (login manuale,
+// ripristino sessione o impronta). I dati si caricano solo ora:
+// con le regole Firestore chiuse, prima del login non sono leggibili.
+async function entraInApp(profilo, opzioni = {}) {
+  if (_entrataInCorso) return false;
+  _entrataInCorso = true;
+  try {
+    await caricaDati();
+
+    const daLista = dati.utenti.find(u => u.username === profilo.username);
+    utenteCorrente = { ...(daLista || {}), ...profiloSenzaPassword(profilo) };
+    if (daLista) Object.assign(daLista, utenteCorrente);
+    else dati.utenti.push(utenteCorrente);
+
+    salvaSessione(utenteCorrente.username);
+    caricaLinguaSalvata(utenteCorrente.username);
+    _nmApertoSenzaLogin = false;
+    const btnLogout = document.querySelector('.btn-logout');
+    if (btnLogout) {
+      btnLogout.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
+      btnLogout.onclick = logout;
     }
 
-    const loginBox = document.querySelector('.login-box');
-    if (loginBox) {
-      loginBox.classList.add('fade-out');
-      setTimeout(() => {
-        document.getElementById('login-page').style.display = 'none';
-        document.getElementById('main-page').style.display = 'block';
-        document.getElementById('errore').style.display = 'none';
-        loginBox.classList.remove('fade-out');
-      }, 220);
-    } else {
+    const mostraMain = () => {
       document.getElementById('login-page').style.display = 'none';
       document.getElementById('main-page').style.display = 'block';
       document.getElementById('errore').style.display = 'none';
+    };
+    const loginBox = document.querySelector('.login-box');
+    if (opzioni.animazione && loginBox) {
+      loginBox.classList.add('fade-out');
+      setTimeout(() => { mostraMain(); loginBox.classList.remove('fade-out'); }, 220);
+    } else {
+      mostraMain();
     }
 
     const ruoloBadge = document.getElementById('user-ruolo');
-    ruoloBadge.textContent = utente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
-    ruoloBadge.className = 'badge ' + utente.ruolo;
+    ruoloBadge.textContent = utenteCorrente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
+    ruoloBadge.className = 'badge ' + utenteCorrente.ruolo;
 
-    aggiornaFotoHeader(); 
-    inizializzaAppPerUtente(utente);
-
+    aggiornaFotoHeader();
+    inizializzaAppPerUtente(utenteCorrente);
     attivaAscoltoRealtime();
-    
-    // Mostra il benvenuto UNA SOLA VOLTA
-    mostraSchermataBenvenuto(utente);
-    
+
+    if (opzioni.benvenuto) mostraSchermataBenvenuto(utenteCorrente);
+
     setTimeout(() => {
       applicaTraduzioni();
       popolaTendinaLingua();
-      
-      // ⭐ SPOSTATO QUI: Configuriamo i tab SOLO DOPO le traduzioni
-      configuraUIUtente(utente);
-      
-      // Forziamo anche il ridisegno del calendario (se necessario)
+      configuraUIUtente(utenteCorrente);
       if (typeof caricaCalendario === 'function') caricaCalendario();
-      
-    }, 400); 
+    }, 400);
 
-    // Attivazione biometrica post-login (se richiesta)
-    const checkboxAttiva = document.getElementById('attiva-impronta');
-    if (checkboxAttiva && checkboxAttiva.checked && typeof bioSupportato === 'function' && bioSupportato()) {
+    if (opzioni.attivaImpronta && typeof bioSupportato === 'function' && bioSupportato()) {
       setTimeout(async () => {
         if (utenteCorrente && bioSupportato()) {
           const risultato = await attivaBiometrico(utenteCorrente.username);
@@ -544,21 +752,151 @@ async function login() {
         }
       }, 500);
     }
-
-  } else {
-    const loginBox = document.querySelector('.login-box');
-    if (loginBox) {
-      loginBox.classList.remove('shake');
-      void loginBox.offsetWidth;
-      loginBox.classList.add('shake');
-      setTimeout(() => loginBox.classList.remove('shake'), 550);
-    }
-    // ✅ Ripristina il testo dell'errore standard se le credenziali sono sbagliate
-    document.getElementById('errore').innerHTML = "Credenziali errate";
-    document.getElementById('errore').style.display = 'block';
+    return true;
+  } finally {
+    _entrataInCorso = false;
   }
-  
-  _loginInCorso = false;
+}
+
+async function login() {
+  if (_loginInCorso) return;
+  _loginInCorso = true;
+
+  const erroreDiv = document.getElementById('errore');
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const ricordami = document.getElementById('ricordami').checked;
+  const checkboxAttiva = document.getElementById('attiva-impronta');
+  const attivaImpronta = !!(checkboxAttiva && checkboxAttiva.checked);
+
+  try {
+    if (!username || !password) {
+      mostraErroreLogin(t('auth_errore_credenziali'));
+      return;
+    }
+    if (!auth) {
+      mostraErroreLogin(t('auth_errore_non_abilitato'));
+      return;
+    }
+    const email = emailSintetica(username);
+    if (!email) {
+      mostraErroreLogin(t('auth_errore_username'));
+      return;
+    }
+
+    erroreDiv.textContent = '⏳ Connessione in corso...';
+    erroreDiv.style.display = 'block';
+
+    // "Ricordami" (o impronta attiva) -> sessione persistente sul
+    // dispositivo; altrimenti sessione solo per questa scheda.
+    await impostaPersistenzaAuth(ricordami || attivaImpronta);
+
+    let credenziale = null;
+    let erroreAuth = null;
+    try {
+      credenziale = await auth.signInWithEmailAndPassword(email, password);
+    } catch (e) {
+      erroreAuth = e;
+    }
+
+    if (credenziale) {
+      const profilo = await leggiProfiloPerAuth(credenziale.user, username, { strictHint: true });
+      if (!profilo || profilo.username !== username) {
+        await auth.signOut().catch(() => {});
+        mostraErroreLogin(t('auth_errore_credenziali'));
+        return;
+      }
+      let profiloPulito;
+      try {
+        profiloPulito = await sincronizzaProfiloAuth(profilo, credenziale.user);
+      } catch (e) {
+        await auth.signOut().catch(() => {});
+        mostraErroreLogin(messaggioErroreAuth(e));
+        return;
+      }
+      _bioVerificato = true;
+      salvaRicordami(username, ricordami || attivaImpronta);
+      await entraInApp(profiloPulito, { benvenuto: true, animazione: true, attivaImpronta });
+      return;
+    }
+
+    // Accesso Auth fallito: la migrazione dalla vecchia password è
+    // consentita solo se l'account Auth potrebbe non esistere ancora
+    // (o se Email/Password non è ancora stato abilitato in console).
+    const codiciMigrazione = [
+      'auth/user-not-found', 'auth/wrong-password',
+      'auth/invalid-credential', 'auth/invalid-login-credentials',
+      'auth/operation-not-allowed'
+    ];
+    if (!codiciMigrazione.includes(erroreAuth.code)) {
+      mostraErroreLogin(messaggioErroreAuth(erroreAuth));
+      return;
+    }
+
+    const profilo = await leggiProfilo(username);
+    if (!profilo || !(await verificaPasswordLegacy(profilo, password))) {
+      mostraErroreLogin(t('auth_errore_credenziali'));
+      return;
+    }
+
+    // Vecchia password corretta. Se Email/Password non è abilitato in
+    // console Firebase, entra temporaneamente come prima e avvisa:
+    // così l'app non si blocca se il codice viene pubblicato prima
+    // dell'attivazione. La migrazione avverrà al primo login utile.
+    const entraLegacyTemporaneo = async () => {
+      _bioVerificato = true;
+      salvaRicordami(username, ricordami || attivaImpronta);
+      await entraInApp(profilo, { benvenuto: true, animazione: true, attivaImpronta });
+      setTimeout(() => alert('⚠️ ' + t('auth_errore_non_abilitato')), 800);
+    };
+    if (erroreAuth.code === 'auth/operation-not-allowed') {
+      await entraLegacyTemporaneo();
+      return;
+    }
+
+    let passwordAuth = password;
+    if (passwordAuth.length < 6) {
+      erroreDiv.style.display = 'none';
+      passwordAuth = await chiediNuovaPasswordMigrazione();
+      if (!passwordAuth) {
+        mostraErroreLogin(t('auth_errore_password_debole'));
+        return;
+      }
+    }
+
+    try {
+      credenziale = await auth.createUserWithEmailAndPassword(email, passwordAuth);
+    } catch (e) {
+      if (e.code === 'auth/operation-not-allowed') {
+        await entraLegacyTemporaneo();
+        return;
+      }
+      if (e.code === 'auth/email-already-in-use') {
+        // L'account Auth esiste già con un'altra password: la vecchia
+        // password non deve più far entrare.
+        mostraErroreLogin(t('auth_errore_gia_migrato'));
+        return;
+      }
+      mostraErroreLogin(messaggioErroreAuth(e));
+      return;
+    }
+
+    try {
+      await credenziale.user.updateProfile({ displayName: username });
+    } catch (e) { console.warn('⚠️ displayName non impostato:', e); }
+
+    const profiloPulito = await sincronizzaProfiloAuth(profilo, credenziale.user);
+    console.log('🔐 Account migrato a Firebase Authentication:', username);
+    _bioVerificato = true;
+    salvaRicordami(username, ricordami || attivaImpronta);
+    await entraInApp(profiloPulito, { benvenuto: true, animazione: true, attivaImpronta });
+  } catch (err) {
+    console.error('❌ Errore login:', err);
+    mostraErroreLogin(messaggioErroreAuth(err));
+  } finally {
+    document.getElementById('password').value = '';
+    _loginInCorso = false;
+  }
 }
 
 // Estrae la logica di configurazione UI (usata anche dal login biometrico)
@@ -591,7 +929,7 @@ function configuraUIUtente(utente) {
     document.getElementById('tab-calendario').style.display = 'inline-block';
     document.getElementById('tab-numeri-mancanti').style.display = 'inline-block';
     document.getElementById('cal-filtro-dipendente').style.display = 'none';
-    document.getElementById('btn-password').style.display = 'none';
+    document.getElementById('btn-password').style.display = 'flex';
     document.getElementById('azienda-container').style.display = 'none';
     document.getElementById('cal-vista-selector').style.display = 'flex';
     showTab('registra');
@@ -627,7 +965,8 @@ function inizializzaAppPerUtente(utente) {
   caricaSelectRecuperoCommesse();
 
   const tipoRichiesta = document.getElementById('tipo-richiesta');
-  if (tipoRichiesta) {
+  if (tipoRichiesta && !tipoRichiesta.dataset.listenerAggiunto) {
+    tipoRichiesta.dataset.listenerAggiunto = 'true';
     tipoRichiesta.addEventListener('change', function () {
       const tipo = this.value;
       document.getElementById('gruppo-certificato').style.display = tipo === 'malattia' ? 'block' : 'none';
@@ -646,7 +985,8 @@ function inizializzaAppPerUtente(utente) {
       oraInizio.value = ora.getHours().toString().padStart(2, '0') + ':00';
     }
     const straord = document.getElementById('straordinario');
-    if (straord) {
+    if (straord && !straord.dataset.listenerAggiunto) {
+      straord.dataset.listenerAggiunto = 'true';
       straord.addEventListener('change', function () {
         const oraInizio = document.getElementById('ora-inizio');
         if (this.checked) {
@@ -725,7 +1065,10 @@ function inizializzaAppPerUtente(utente) {
   ['ora-inizio', 'ora-fine', 'recupero-ora-inizio', 'recupero-ora-fine',
     'richiesta-ora-inizio', 'richiesta-ora-fine'].forEach(id => {
     const el = document.getElementById(id);
-    if (el && typeof initSmartTime === 'function') initSmartTime(el);
+    if (el && !el.dataset.smartTimeInit && typeof initSmartTime === 'function') {
+      el.dataset.smartTimeInit = 'true';
+      initSmartTime(el);
+    }
   });
 }
 
@@ -1822,11 +2165,12 @@ function chiudiNotifiche() {
 }
 
 // ============================================
-// PASSWORD ADMIN
+// CAMBIO PASSWORD (Firebase Authentication)
 // ============================================
 function apriModificaPassword() {
-  if (utenteCorrente?.ruolo !== 'admin') { alert('Solo gli amministratori possono cambiare la password'); return; }
+  if (!utenteCorrente) { alert(t('auth_errore_rilogin')); return; }
   document.getElementById('modal-password').classList.add('active');
+  document.getElementById('password-attuale').value = '';
   document.getElementById('nuova-password').value = '';
   document.getElementById('conferma-password').value = '';
   document.getElementById('msg-password').innerHTML = '';
@@ -1835,20 +2179,30 @@ function chiudiModificaPassword() {
   document.getElementById('modal-password')?.classList.remove('active');
 }
 async function salvaNuovaPassword() {
-  const nuova = document.getElementById('nuova-password').value.trim();
-  const conferma = document.getElementById('conferma-password').value.trim();
+  const attuale = document.getElementById('password-attuale').value;
+  const nuova = document.getElementById('nuova-password').value;
+  const conferma = document.getElementById('conferma-password').value;
   const msg = document.getElementById('msg-password');
-  if (!nuova || nuova.length < 4) { msg.innerHTML = '<div class="error">La password deve essere almeno di 4 caratteri</div>'; return; }
-  if (nuova !== conferma) { msg.innerHTML = '<div class="error">Le password non coincidono</div>'; return; }
-  const utente = dati.utenti.find(u => u.username === utenteCorrente.username);
-  if (!utente) return;
+  if (!attuale) { msg.innerHTML = '<div class="error">' + t('auth_errore_password_attuale') + '</div>'; return; }
+  if (!nuova || nuova.length < 6) { msg.innerHTML = '<div class="error">' + t('auth_errore_password_debole') + '</div>'; return; }
+  if (nuova !== conferma) { msg.innerHTML = '<div class="error">' + t('auth_errore_password_diverse') + '</div>'; return; }
+  const user = auth && auth.currentUser;
+  if (!user) { msg.innerHTML = '<div class="error">' + t('auth_errore_non_abilitato') + '</div>'; return; }
   try {
-    utente.password = nuova;
-    await utenteSalva(utente);
+    // Firebase richiede una riautenticazione recente per cambiare password.
+    const credenziale = firebase.auth.EmailAuthProvider.credential(user.email, attuale);
+    await user.reauthenticateWithCredential(credenziale);
+    await user.updatePassword(nuova);
+    // Rimuovi eventuali residui della vecchia password in Firestore.
+    const profilo = await leggiProfilo(utenteCorrente.username);
+    if (profilo) await sincronizzaProfiloAuth(profilo, user);
+    document.getElementById('password-attuale').value = '';
+    document.getElementById('nuova-password').value = '';
+    document.getElementById('conferma-password').value = '';
     msg.innerHTML = '<div class="success">✅ Password cambiata con successo!</div>';
     setTimeout(() => chiudiModificaPassword(), 1500);
   } catch (err) {
-    msg.innerHTML = '<div class="error">❌ ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ ' + messaggioErroreAuth(err) + '</div>';
   }
 }
 
@@ -2189,23 +2543,75 @@ function costruisciSezioneMalattie(mese, anno) {
 // DIPENDENTI CRUD
 // ✅ FIX #21: usa window._fotoNuovoDipendenteBase64
 // ============================================
+// Crea un account Firebase Auth per un altro utente usando un'istanza
+// secondaria dell'app, così l'admin resta loggato con il suo account.
+// Salva in Firestore solo il profilo (mai la password). Se il salvataggio
+// del profilo fallisce, elimina l'account Auth appena creato.
+async function creaAccountAuthConProfilo(profilo, password) {
+  const email = emailSintetica(profilo.username);
+  if (!email) {
+    const err = new Error(t('auth_errore_username'));
+    err.code = 'auth/invalid-email';
+    throw err;
+  }
+  const nomeApp = 'creazione-utenti-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
+  const appSecondaria = firebase.initializeApp(firebaseConfig, nomeApp);
+  const authSecondaria = appSecondaria.auth();
+  let userSecondario = null;
+  try {
+    await authSecondaria.setPersistence(firebase.auth.Auth.Persistence.NONE);
+    const credenziale = await authSecondaria.createUserWithEmailAndPassword(email, password);
+    userSecondario = credenziale.user;
+    try {
+      await userSecondario.updateProfile({ displayName: profilo.username });
+    } catch (e) { console.warn('⚠️ displayName non impostato:', e); }
+    const profiloCompleto = {
+      ...profiloSenzaPassword(profilo),
+      authUid: userSecondario.uid,
+      authEmail: userSecondario.email,
+      authMigrato: true
+    };
+    await utenteSalva(profiloCompleto);
+    return profiloCompleto;
+  } catch (err) {
+    if (userSecondario) {
+      try { await userSecondario.delete(); } catch (e) { /* account orfano: da rimuovere in console */ }
+    }
+    throw err;
+  } finally {
+    try { await authSecondaria.signOut(); } catch (e) {}
+    try { await appSecondaria.delete(); } catch (e) {}
+  }
+}
+
 async function aggiungiDipendente() {
   const nome = document.getElementById('dip-nome').value.trim();
   const cognome = document.getElementById('dip-cognome').value.trim();
   const username = document.getElementById('dip-username').value.trim();
-  const password = document.getElementById('dip-password').value.trim();
+  const password = document.getElementById('dip-password').value;
   const ruolo = document.getElementById('dip-ruolo').value;
   const msg = document.getElementById('msg-dipendente');
 
   if (!nome || !cognome || !username || !password) { msg.innerHTML = '<div class="error">Compila tutti i campi obbligatori</div>'; return; }
+  if (!/^[A-Za-z0-9._-]{2,40}$/.test(username) || !emailSintetica(username)) {
+    msg.innerHTML = '<div class="error">❌ ' + t('auth_errore_username') + '</div>';
+    return;
+  }
+  if (password.length < 6) { msg.innerHTML = '<div class="error">❌ ' + t('auth_errore_password_debole') + '</div>'; return; }
   if (dati.utenti.some(u => u.username === username)) { msg.innerHTML = '<div class="error">❌ Username già esistente</div>'; return; }
+  const emailNuovo = emailSintetica(username);
+  if (dati.utenti.some(u => emailSintetica(u.username) === emailNuovo)) {
+    msg.innerHTML = '<div class="error">❌ Username troppo simile a uno esistente (stesso accesso)</div>';
+    return;
+  }
 
-  const nuovoUtente = { username, password, nome, cognome, ruolo };
-  if (window._fotoNuovoDipendenteBase64) nuovoUtente.foto = window._fotoNuovoDipendenteBase64;
+  const nuovoProfilo = { username, nome, cognome, ruolo };
+  if (window._fotoNuovoDipendenteBase64) nuovoProfilo.foto = window._fotoNuovoDipendenteBase64;
 
   try {
-    await utenteSalva(nuovoUtente);
-    if (!dati.utenti.some(u => u.username === username)) dati.utenti.push(nuovoUtente);
+    msg.innerHTML = '<div class="info-msg">⏳ Creazione account...</div>';
+    const profiloCreato = await creaAccountAuthConProfilo(nuovoProfilo, password);
+    if (!dati.utenti.some(u => u.username === username)) dati.utenti.push(profiloCreato);
     document.getElementById('dip-nome').value = '';
     document.getElementById('dip-cognome').value = '';
     document.getElementById('dip-username').value = '';
@@ -2216,7 +2622,7 @@ async function aggiungiDipendente() {
     caricaSelectDipendentiModifica();
     caricaSelectDipendentiCalendario();
   } catch (err) {
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ ' + messaggioErroreAuth(err) + '</div>';
   }
 }
 
@@ -2232,10 +2638,10 @@ function caricaListaDipendenti() {
     const isSelf = u.username === utenteCorrente.username;
     html += `<tr id="row-${u.username}" style="cursor:pointer;" onclick="apriDettaglioDipendente('${u.username}')">`;
     html += '<td class="lista-dip-foto-cell">' + htmlAvatar(u, 'sm') + '</td>';
-    html += '<td><strong>' + u.username + '</strong></td>';
-    html += '<td>' + u.nome + '</td>';
-    html += '<td>' + u.cognome + '</td>';
-    html += '<td><code class="password-cell">' + (u.password || '-') + '</code></td>';
+    html += '<td><strong>' + nmEscapaHtml(u.username) + '</strong></td>';
+    html += '<td>' + nmEscapaHtml(u.nome) + '</td>';
+    html += '<td>' + nmEscapaHtml(u.cognome) + '</td>';
+    html += '<td>' + ((u.authUid || u.authMigrato) ? '🔐 Firebase' : '⚠️ Da migrare') + '</td>';
     html += '<td><span class="badge ' + u.ruolo + '">' + (u.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente')) + '</span></td>';
     html += '<td>';
     html += '<button class="btn-foto-dip" onclick="event.stopPropagation(); apriModaleFoto(\'' + u.username + '\')" title="Foto"><i class="fas fa-camera"></i></button>';
@@ -2258,11 +2664,12 @@ function apriModificaDipendente(username) {
   if (!row) return;
   row.onclick = null;
   row.style.cursor = 'default';
+  const giaMigrato = !!(utente.authUid || utente.authMigrato);
   row.innerHTML = `
-    <td><input type="text" id="edit-username-${username}" value="${utente.username}" class="edit-input" /></td>
-    <td><input type="text" id="edit-nome-${username}" value="${utente.nome}" class="edit-input" /></td>
-    <td><input type="text" id="edit-cognome-${username}" value="${utente.cognome}" class="edit-input" /></td>
-    <td><input type="text" id="edit-password-${username}" value="${utente.password || ''}" class="edit-input" /></td>
+    <td><input type="text" id="edit-username-${username}" value="${nmEscapaHtml(utente.username)}" class="edit-input" disabled title="Il nome utente non si può cambiare: è collegato all'account di accesso" /></td>
+    <td><input type="text" id="edit-nome-${username}" value="${nmEscapaHtml(utente.nome)}" class="edit-input" /></td>
+    <td><input type="text" id="edit-cognome-${username}" value="${nmEscapaHtml(utente.cognome)}" class="edit-input" /></td>
+    <td><input type="password" id="edit-password-${username}" value="" autocomplete="new-password" placeholder="${giaMigrato ? 'Già migrato: non modificabile qui' : 'Nuova password (min 6) o vuoto'}" class="edit-input" /></td>
     <td><select id="edit-ruolo-${username}" class="edit-input">
       <option value="dipendente" ${utente.ruolo === 'dipendente' ? 'selected' : ''}>Dipendente</option>
       <option value="admin" ${utente.ruolo === 'admin' ? 'selected' : ''}>Admin</option>
@@ -2274,37 +2681,45 @@ function apriModificaDipendente(username) {
 }
 
 async function salvaModificaDipendente(oldUsername) {
-  const nuovoUsername = document.getElementById('edit-username-' + oldUsername).value.trim();
   const nome = document.getElementById('edit-nome-' + oldUsername).value.trim();
   const cognome = document.getElementById('edit-cognome-' + oldUsername).value.trim();
-  const password = document.getElementById('edit-password-' + oldUsername).value.trim();
+  const password = document.getElementById('edit-password-' + oldUsername).value;
   const ruolo = document.getElementById('edit-ruolo-' + oldUsername).value;
 
-  if (!nuovoUsername || !nome || !cognome) { alert('Compila tutti i campi obbligatori'); return; }
-  if (!password || password.length < 4) { alert('❌ La password deve essere almeno di 4 caratteri'); return; }
-  if (nuovoUsername !== oldUsername && dati.utenti.some(u => u.username === nuovoUsername)) { alert('❌ Username già esistente'); return; }
+  if (!nome || !cognome) { alert('Compila tutti i campi obbligatori'); return; }
+  if (password && password.length < 6) { alert('❌ ' + t('auth_errore_password_debole')); return; }
 
   const utente = dati.utenti.find(u => u.username === oldUsername);
   if (!utente) return;
-  const utenteAggiornato = { ...utente, username: nuovoUsername, nome, cognome, password, ruolo };
+  const giaMigrato = !!(utente.authUid || utente.authMigrato);
+
+  // Un admin non può cambiare la password Auth di un altro utente dal
+  // browser (serve la console Firebase o il cambio password dell'utente).
+  if (password && giaMigrato) {
+    alert('❌ Questo utente è già migrato a Firebase Authentication: la sua password non si può cambiare da qui.\n\nPuò cambiarla lui stesso dall\'app (icona chiave), oppure va reimpostata dalla console Firebase.');
+    return;
+  }
 
   try {
-    if (nuovoUsername !== oldUsername) await utenteCancella(oldUsername);
-    await utenteSalva(utenteAggiornato);
-
+    let utenteAggiornato;
+    if (password) {
+      // Utente non ancora migrato: imposta la nuova password creando
+      // subito il suo account Firebase Auth (profilo senza password).
+      utenteAggiornato = await creaAccountAuthConProfilo(
+        { ...profiloSenzaPassword(utente), nome, cognome, ruolo }, password);
+    } else {
+      // Aggiornamento parziale: non tocca password legacy né authUid.
+      await utenteAggiorna(oldUsername, { nome, cognome, ruolo });
+      utenteAggiornato = { ...utente, nome, cognome, ruolo };
+    }
     const idx = dati.utenti.findIndex(u => u.username === oldUsername);
     if (idx !== -1) dati.utenti[idx] = utenteAggiornato;
-    if (nuovoUsername !== oldUsername) {
-      dati.registrazioni.forEach(r => { if (r.utente_id === oldUsername) r.utente_id = nuovoUsername; });
-      dati.richieste.forEach(r => { if (r.utente_id === oldUsername) r.utente_id = nuovoUsername; });
-      dati.notifiche.forEach(n => { if (n.utente_id === oldUsername) n.utente_id = nuovoUsername; });
-    }
     caricaListaDipendenti();
     caricaSelectDipendentiModifica();
     caricaSelectDipendentiCalendario();
     alert('✅ Dipendente modificato con successo!');
   } catch (err) {
-    alert('❌ Errore: ' + err.message);
+    alert('❌ ' + messaggioErroreAuth(err));
   }
 }
 
@@ -2319,6 +2734,7 @@ async function eliminaDipendente(username) {
   }
   msg += 'Procedere?';
   if (!confirm(msg)) return;
+  const utenteDaEliminare = dati.utenti.find(u => u.username === username);
 
   try {
     await utenteCancella(username);
@@ -2351,7 +2767,9 @@ async function eliminaDipendente(username) {
     caricaListaDipendenti();
     caricaSelectDipendentiModifica();
     caricaSelectDipendentiCalendario();
-    alert('🗑️ Dipendente eliminato');
+    alert(utenteDaEliminare && (utenteDaEliminare.authUid || utenteDaEliminare.authMigrato)
+      ? '🗑️ Dipendente eliminato.\n\nNota: il suo account di accesso Firebase va eliminato anche dalla console Firebase (Authentication → Utenti), perché dall\'app non si può cancellare l\'account di un altro utente.'
+      : '🗑️ Dipendente eliminato');
   } catch (err) {
     alert('❌ Errore: ' + err.message);
   }
@@ -3461,6 +3879,7 @@ async function eseguiBackup() {
 // NUMERI MANCANTI
 // ============================================
 function apriNumeriMancanti() {
+  if (!utenteCorrente) _nmApertoSenzaLogin = true;
   document.getElementById('login-page').style.display = 'none';
   document.getElementById('main-page').style.display = 'block';
   document.querySelectorAll('.tab').forEach(t => t.style.display = 'none');
@@ -3473,7 +3892,9 @@ function apriNumeriMancanti() {
   if (btnLogout) {
     btnLogout.innerHTML = '<i class="fas fa-sign-in-alt"></i> Login';
     btnLogout.onclick = function () {
+      _nmApertoSenzaLogin = false;
       document.getElementById('login-page').style.display = 'block';
+      document.getElementById('login-page').classList.add('pronta');
       document.getElementById('main-page').style.display = 'none';
       btnLogout.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
       btnLogout.onclick = logout;
@@ -3532,23 +3953,35 @@ async function nmCaricaListaCommesse() {
         ? new Date(commessa.data_modifica).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : 'N/D';
       const isAdmin = utenteCorrente && utenteCorrente.ruolo === 'admin';
+      // ID e codice arrivano da Firestore (sezione pubblica): vanno
+      // sempre escapati e passati via data-id, mai interpolati in
+      // attributi onclick (protezione XSS).
       html += `<div class="nm-commessa-card">
-        <div class="nm-commessa-header" onclick="nmApriCommessa('${id}')">
+        <div class="nm-commessa-header" data-commessa-id="${nmEscapaHtml(id)}">
           <i class="fas fa-folder"></i>
           <div class="nm-commessa-info">
-            <div class="nm-commessa-codice">${commessa.codice || id}</div>
-            <div class="nm-commessa-meta">${totNumeri} · ${dataMod}</div>
+            <div class="nm-commessa-codice">${nmEscapaHtml(commessa.codice || id)}</div>
+            <div class="nm-commessa-meta">${totNumeri} · ${nmEscapaHtml(dataMod)}</div>
           </div>
         </div>
-        ${isAdmin ? `<button class="nm-btn-cancella-commessa" onclick="event.stopPropagation(); nmRichiediCancellazione('${id}')" title="Cancella"><i class="fas fa-trash"></i></button>` : ''}
+        ${isAdmin ? `<button class="nm-btn-cancella-commessa" data-commessa-id="${nmEscapaHtml(id)}" title="Cancella"><i class="fas fa-trash"></i></button>` : ''}
       </div>`;
     });
     html += '</div>';
     div.innerHTML = html;
+    div.querySelectorAll('.nm-commessa-header[data-commessa-id]').forEach(el => {
+      el.addEventListener('click', () => nmApriCommessa(el.dataset.commessaId));
+    });
+    div.querySelectorAll('.nm-btn-cancella-commessa[data-commessa-id]').forEach(el => {
+      el.addEventListener('click', (event) => {
+        event.stopPropagation();
+        nmRichiediCancellazione(el.dataset.commessaId);
+      });
+    });
     docs.forEach(d => { nmCommesseCache[d.id] = d; });
   } catch (err) {
     console.error('❌ Errore:', err);
-    div.innerHTML = '<p class="error">Errore: ' + err.message + '</p>';
+    div.innerHTML = '<p class="error">Errore: ' + nmEscapaHtml(err.message) + '</p>';
   }
 }
 
@@ -4077,31 +4510,21 @@ async function nmConfermaCancellazione() {
   if (!nmCommessaDaCancellare) return;
   const password = document.getElementById('nm-admin-password').value;
   const msg = document.getElementById('nm-msg-admin');
-  
+
   if (!password) { msg.innerHTML = '<div class="error">Inserisci la password</div>'; return; }
   if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { msg.innerHTML = '<div class="error">❌ Non sei autorizzato</div>'; return; }
+  if (!auth || !auth.currentUser) { msg.innerHTML = '<div class="error">❌ ' + t('auth_errore_rilogin') + '</div>'; return; }
 
-  let utenteFresco = utenteCorrente;
+  // Conferma identità con Firebase Authentication (niente più
+  // confronto con password salvate in Firestore).
   try {
-    const snap = await _dbFirestore().collection('utenti').doc(utenteCorrente.username).get();
-    if (snap.exists) utenteFresco = snap.data();
-  } catch (e) { console.warn('⚠️ Rilettura utente fallita:', e); }
-
-  // 🛑 FIX: Controllo password intelligente (gestisce sia testo in chiaro che hash)
-  let passwordCorretta = false;
-  
-  if (utenteFresco.password && /^[a-f0-9]{64}$/.test(utenteFresco.password)) {
-    // La password nel DB è un HASH (64 caratteri)
-    const hashInserito = await hashPassword(password, utenteCorrente.username);
-    passwordCorretta = (utenteFresco.password === hashInserito);
-  } else {
-    // La password nel DB è ancora in chiaro
-    passwordCorretta = (utenteFresco.password === password);
-  }
-
-  if (!passwordCorretta) { 
-    msg.innerHTML = '<div class="error">❌ Password errata</div>'; 
-    return; 
+    const credenziale = firebase.auth.EmailAuthProvider.credential(auth.currentUser.email, password);
+    await auth.currentUser.reauthenticateWithCredential(credenziale);
+  } catch (err) {
+    msg.innerHTML = '<div class="error">❌ ' + messaggioErroreAuth(err) + '</div>';
+    return;
+  } finally {
+    document.getElementById('nm-admin-password').value = '';
   }
 
   msg.innerHTML = '<div class="info-msg">⏳ Cancellazione...</div>';
@@ -4110,7 +4533,7 @@ async function nmConfermaCancellazione() {
     msg.innerHTML = '<div class="success">✅ Commessa cancellata!</div>';
     setTimeout(() => { nmChiudiAdmin(); nmCaricaListaCommesse(); }, 800);
   } catch (err) {
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
 }
 
@@ -4755,7 +5178,7 @@ async function salvaFotoModale() {
   if (!window._fotoModaleBase64) {
     try {
       delete utente.foto;
-      await utenteSalva(utente);
+      await utenteAggiorna(utente.username, { foto: firebase.firestore.FieldValue.delete() });
       msg.innerHTML = '<div class="success">✅ Foto rimossa!</div>';
       setTimeout(() => { chiudiModaleFoto(); caricaListaDipendenti(); }, 700);
     } catch (err) { msg.innerHTML = '<div class="error">❌ ' + err.message + '</div>'; }
@@ -4771,7 +5194,7 @@ async function salvaFotoModale() {
     }
     try {
       utente.foto = base64Final;
-      await utenteSalva(utente);
+      await utenteAggiorna(utente.username, { foto: base64Final });
       msg.innerHTML = '<div class="success">✅ Foto aggiornata!</div>';
 
       aggiornaFotoHeader();
@@ -5078,7 +5501,7 @@ async function chiediPermessoNotifiche() {
 
     // 4. Salva il token nel database
     utente.token_fcm = token;
-    await utenteSalva(utente);
+    await utenteAggiorna(utente.username, { token_fcm: token });
     console.log('🎉 Token FCM salvato con successo nel database!');
 
   } catch (err) {
@@ -5142,47 +5565,120 @@ function salvaSessione(username) {
 function cancellaSessione() { localStorage.removeItem('utente_loggato'); }
 function leggiSessione() { return localStorage.getItem('utente_loggato'); }
 function caricaCredenzialiSalvate() {
-  const ricordamiAttivo = localStorage.getItem('ricordami_attivo');
-  if (ricordamiAttivo === 'true') {
+  // Solo il nome utente viene ricordato: mai la password.
+  localStorage.removeItem('ricordami_password');
+  if (localStorage.getItem('ricordami_attivo') === 'true') {
     const username = localStorage.getItem('ricordami_username');
-    const password = localStorage.getItem('ricordami_password');
-    if (username && password) {
+    if (username) {
       document.getElementById('username').value = username;
-      document.getElementById('password').value = password;
       document.getElementById('ricordami').checked = true;
-      setTimeout(() => document.querySelector('.login-box button')?.focus(), 100);
     }
+  }
+  document.getElementById('password').value = '';
+}
+
+function mostraSchermataLogin() {
+  const loginPage = document.getElementById('login-page');
+  if (loginPage) {
+    loginPage.style.display = 'block';
+    loginPage.classList.add('pronta');
+  }
+  document.getElementById('main-page').style.display = 'none';
+}
+
+let _uscitaInCorso = false;
+function gestisciUscitaUI() {
+  if (_uscitaInCorso) return;
+  _uscitaInCorso = true;
+  try {
+    cancellaSessione();
+    utenteCorrente = null;
+    _bioVerificato = false;
+
+    // Ferma tutti i listener realtime
+    [_unsubscribeSnapshot, _unsubReg, _unsubRich, _unsubNot, _unsubUt].forEach(fn => {
+      if (typeof fn === 'function') { try { fn(); } catch (e) {} }
+    });
+    _unsubscribeSnapshot = _unsubReg = _unsubRich = _unsubNot = _unsubUt = null;
+
+    const menuC = document.getElementById('commesse-menu');
+    const aggC = document.getElementById('commesse-aggiungi');
+    const anaC = document.getElementById('commesse-analizza');
+    if (menuC) menuC.style.display = 'block';
+    if (aggC) aggC.style.display = 'none';
+    if (anaC) anaC.style.display = 'none';
+    document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active'));
+    mostraSchermataLogin();
+    sessionStorage.removeItem('login_manuale');
+    caricaCredenzialiSalvate();
+    if (localStorage.getItem('ricordami_attivo') !== 'true') {
+      document.getElementById('username').value = '';
+    }
+    document.getElementById('password').value = '';
+    setTimeout(() => { if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico(); }, 300);
+  } finally {
+    _uscitaInCorso = false;
   }
 }
 
-function logout() {
-  cancellaSessione();
-  utenteCorrente = null;
+async function logout() {
+  try { if (auth) await auth.signOut(); } catch (e) { console.warn('⚠️ Logout Auth:', e); }
+  gestisciUscitaUI();
+}
 
-  // Ferma tutti i listener
-  [_unsubscribeSnapshot, _unsubReg, _unsubRich, _unsubNot, _unsubUt].forEach(fn => {
-    if (typeof fn === 'function') { try { fn(); } catch (e) {} }
-  });
-  _unsubscribeSnapshot = _unsubReg = _unsubRich = _unsubNot = _unsubUt = null;
-
-  const menuC = document.getElementById('commesse-menu');
-  const aggC = document.getElementById('commesse-aggiungi');
-  const anaC = document.getElementById('commesse-analizza');
-  if (menuC) menuC.style.display = 'block';
-  if (aggC) aggC.style.display = 'none';
-  if (anaC) anaC.style.display = 'none';
-  document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active'));
-  document.getElementById('login-page').style.display = 'block';
-  document.getElementById('login-page').classList.add('pronta'); // ✅ Fai apparire il login
-  document.getElementById('main-page').style.display = 'none';
-  sessionStorage.removeItem('login_manuale'); // ✅ FIX: Resetta il benvenuto
-  caricaCredenzialiSalvate();
-  if (localStorage.getItem('ricordami_attivo') !== 'true') {
-    document.getElementById('username').value = '';
-    document.getElementById('password').value = '';
+// Ripristino sessione Firebase Auth all'avvio. Se sul dispositivo è
+// attiva l'impronta per questo utente, l'ingresso automatico resta
+// bloccato finché l'impronta (o la password) non viene verificata:
+// l'impronta sblocca la sessione Auth già presente, non la sostituisce.
+async function ripristinaSessioneAuth(user) {
+  if (_loginInCorso || _entrataInCorso || utenteCorrente) return;
+  if (_nmApertoSenzaLogin) return; // l'utente sta usando Numeri Mancanti
+  try {
+    const hint = user.displayName
+      || localStorage.getItem('ricordami_username')
+      || leggiSessione();
+    const profilo = await leggiProfiloPerAuth(user, hint);
+    if (!profilo) {
+      console.warn('⚠️ Profilo Firestore non trovato per account Auth');
+      await auth.signOut().catch(() => {});
+      mostraSchermataLogin();
+      mostraErroreLogin(t('auth_errore_profilo_mancante'));
+      return;
+    }
+    const bioUser = localStorage.getItem('bio_last_user');
+    if (!_bioVerificato && bioUser === profilo.username
+        && localStorage.getItem(BIO_STORAGE_KEY + bioUser)) {
+      document.getElementById('username').value = profilo.username;
+      mostraSchermataLogin();
+      if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
+      return;
+    }
+    const profiloPulito = await sincronizzaProfiloAuth(profilo, user);
+    await entraInApp(profiloPulito, { benvenuto: false });
+  } catch (err) {
+    console.error('❌ Ripristino sessione fallito:', err);
+    mostraSchermataLogin();
+    mostraErroreLogin(messaggioErroreAuth(err));
   }
+}
 
-  setTimeout(() => { if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico(); }, 300);
+let _authListenerAttivo = false;
+function inizializzaAutenticazione() {
+  if (!auth) { mostraSchermataLogin(); return; }
+  if (_authListenerAttivo) return;
+  _authListenerAttivo = true;
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      ripristinaSessioneAuth(user);
+    } else if (utenteCorrente) {
+      gestisciUscitaUI();
+    } else if (!_nmApertoSenzaLogin) {
+      mostraSchermataLogin();
+    }
+    setTimeout(() => {
+      if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
+    }, 300);
+  });
 }
 
 // ============================================
@@ -5212,7 +5708,8 @@ async function migraDatiVecchi() {
     if (btn) btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Utenti...';
     for (const u of utenti) {
       if (!u.username) continue;
-      await _dbFirestore().collection('utenti').doc(u.username).set(u);
+      // Non ricopiare mai le vecchie password nelle nuove collezioni.
+      await _dbFirestore().collection('utenti').doc(u.username).set(profiloSenzaPassword(u));
       contaUt++;
     }
 
@@ -5295,54 +5792,20 @@ document.addEventListener('DOMContentLoaded', function () {
   caricaLinguaSalvata();
   caricaCredenzialiSalvate();
 
-  // ✅ Mostriamo subito il login (che è trasparente per via del CSS)
   const loginPage = document.getElementById('login-page');
-  if (loginPage) {
-    loginPage.style.display = 'block';
-  }
+  if (loginPage) loginPage.style.display = 'block';
   document.getElementById('main-page').style.display = 'none';
 
-  caricaDati().then(() => {
-    const adesso = new Date();
-    const calMese = document.getElementById('cal-mese');
-    const calAnno = document.getElementById('cal-anno');
-    if (calMese) calMese.value = adesso.getMonth() + 1;
-    if (calAnno) calAnno.value = adesso.getFullYear();
+  const adesso = new Date();
+  const calMese = document.getElementById('cal-mese');
+  const calAnno = document.getElementById('cal-anno');
+  if (calMese) calMese.value = adesso.getMonth() + 1;
+  if (calAnno) calAnno.value = adesso.getFullYear();
 
-    const usernameSalvato = leggiSessione();
-    if (usernameSalvato) {
-      const utente = dati.utenti.find(u => u.username === usernameSalvato);
-      if (utente) {
-        utenteCorrente = utente;
-        document.getElementById('username').value = utente.username;
-        document.getElementById('login-page').style.display = 'none';
-        document.getElementById('main-page').style.display = 'block';
-        document.getElementById('errore').style.display = 'none';
-        
-        const ruoloBadge = document.getElementById('user-ruolo');
-        ruoloBadge.textContent = utente.ruolo === 'admin' ? t('dip_admin') : t('dip_dipendente');
-        ruoloBadge.className = 'badge ' + utente.ruolo;
-
-        aggiornaFotoHeader(); // ⭐ AGGIUNGI QUESTA RIGA
-        configuraUIUtente(utente);
-        inizializzaAppPerUtente(utente);
-        attivaAscoltoRealtime();
-        return;
-      } else { cancellaSessione(); }
-    }
-    
-    // ✅ Se l'utente NON è loggato, mostriamo il login con la dissolvenza
-    if (loginPage) {
-      loginPage.classList.add('pronta');
-    }
-    
-  }).catch((err) => {
-    console.error('❌ Errore caricamento dati:', err);
-    // ✅ Anche in caso di errore, mostriamo il login con la dissolvenza
-    if (loginPage) {
-      loginPage.classList.add('pronta');
-    }
-  });
+  // I dati si caricano solo dopo l'autenticazione (entraInApp):
+  // con le regole Firestore chiuse non sono leggibili da sloggati.
+  // Numeri Mancanti resta accessibile senza login.
+  inizializzaAutenticazione();
 
   // Input protocollo
   nmInitProtocolloInputs();
@@ -5399,6 +5862,7 @@ document.addEventListener('click', function (e) {
   const modali = [
     { id: 'modal-notifiche', chiudi: chiudiNotifiche },
     { id: 'modal-password', chiudi: chiudiModificaPassword },
+    { id: 'modal-migrazione-password', chiudi: annullaMigrazionePassword },
     { id: 'modal-aziende', chiudi: chiudiModalAziende },
     { id: 'modal-backup', chiudi: chiudiModalBackup },
     { id: 'modal-dettaglio-commessa', chiudi: chiudiDettaglioCommessa },
@@ -5595,8 +6059,10 @@ async function aggiornaUILoginBiometrico() {
       if (utenteCorrente && utenteCorrente.username === usernameSalvato) {
         if (btnDisattiva) btnDisattiva.style.display = 'flex';
       }
-      // Mostra il pulsante "Entra con impronta" nel login
-      btnImpronta.style.display = 'flex';
+      // L'impronta sblocca solo una sessione Firebase Auth già presente
+      // sul dispositivo ("Ricordami" attivo): senza sessione serve
+      // prima la password, quindi il pulsante resta nascosto.
+      btnImpronta.style.display = (auth && auth.currentUser) ? 'flex' : 'none';
       labelAttiva.style.display = 'none';
       return;
     }
@@ -5718,17 +6184,25 @@ async function loginBiometrico() {
     const assertion = await navigator.credentials.get({ publicKey });
     
     if (assertion) {
-      // Se la verifica ha successo, logghiamo l'utente
-      const utente = dati.utenti.find(u => u.username === username);
-      if (utente) {
-        // Usiamo la stessa logica del login manuale
-        document.getElementById('username').value = username;
-        document.getElementById('password').value = utente.password;
-        login();
-        if (erroreBio) erroreBio.style.display = 'none';
-      } else {
-        if (erroreBio) { erroreBio.textContent = 'Utente non trovato nel database.'; erroreBio.style.display = 'block'; }
+      // Impronta verificata: sblocca la sessione Firebase Auth presente
+      // sul dispositivo. Nessuna password viene letta o salvata.
+      const user = auth && auth.currentUser;
+      if (!user) {
+        if (erroreBio) {
+          erroreBio.textContent = t('auth_errore_bio_sessione');
+          erroreBio.style.display = 'block';
+        }
+        return;
       }
+      const profilo = await leggiProfiloPerAuth(user, username, { strictHint: true });
+      if (!profilo || profilo.username !== username) {
+        if (erroreBio) { erroreBio.textContent = t('auth_errore_credenziali'); erroreBio.style.display = 'block'; }
+        return;
+      }
+      _bioVerificato = true;
+      const profiloPulito = await sincronizzaProfiloAuth(profilo, user);
+      if (erroreBio) erroreBio.style.display = 'none';
+      await entraInApp(profiloPulito, { benvenuto: true, animazione: true });
     }
   } catch (err) {
     console.error('Errore login biometrico:', err);

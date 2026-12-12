@@ -1,0 +1,112 @@
+// ============================================
+// MEC-ROY — Regole di sicurezza Firestore
+// ============================================
+// ATTENZIONE: NON pubblicare queste regole finché TUTTI gli utenti
+// non hanno fatto almeno un login con il nuovo codice (migrazione a
+// Firebase Authentication completata) e l'admin non ha verificato in
+// console Firebase → Authentication → Utenti che ci siano tutti gli
+// account. Chi non è migrato resterebbe fuori. Vedi README.md.
+//
+// Principio:
+// - Tutto chiuso: solo utenti autenticati (Firebase Auth).
+// - Unica eccezione, per decisione aziendale: la collezione
+//   numeri_mancanti_commesse resta pubblica in lettura, creazione e
+//   aggiornamento (sezione "Numeri Mancanti" senza login).
+//   La cancellazione di una commessa richiede invece un utente
+//   autenticato (nell'app la può fare solo un admin loggato).
+// - Nei profili utente è vietato scrivere il campo "password":
+//   le password le gestisce solo Firebase Authentication.
+// ============================================
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticato() {
+      return request.auth != null;
+    }
+
+    // Documento ragionevole: mappa non enorme, niente password.
+    function documentoValido() {
+      return request.resource.data is map
+        && request.resource.data.size() <= 50
+        && !('password' in request.resource.data);
+    }
+
+    // ---- Dati generali (aziende e commesse) ----
+    match /dati/{documento} {
+      allow read, write: if autenticato()
+        && documento == 'main'
+        && (request.method == 'delete' || documentoValido());
+    }
+
+    // ---- Profili utente (mai password) ----
+    match /utenti/{username} {
+      allow read: if autenticato();
+      allow create, update: if autenticato()
+        && documentoValido()
+        && (!('username' in request.resource.data)
+            || request.resource.data.username == username)
+        && (!('ruolo' in request.resource.data)
+            || request.resource.data.ruolo in ['admin', 'dipendente']);
+      allow delete: if autenticato();
+    }
+
+    // ---- Dati di lavoro ----
+    match /registrazioni/{id} {
+      allow read, write: if autenticato()
+        && (request.method == 'delete' || documentoValido());
+    }
+
+    match /richieste/{id} {
+      allow read, write: if autenticato()
+        && (request.method == 'delete' || documentoValido());
+    }
+
+    match /notifiche/{id} {
+      allow read, write: if autenticato()
+        && (request.method == 'delete' || documentoValido());
+    }
+
+    // ---- Trigger per le Cloud Function (solo creazione) ----
+    // Le Cloud Function leggono con privilegi admin e non sono
+    // soggette a queste regole; dal browser serve solo creare.
+    match /richieste_trigger/{id} {
+      allow create: if autenticato() && documentoValido();
+      allow read, update, delete: if false;
+    }
+
+    match /notifiche_manuali_trigger/{id} {
+      allow create: if autenticato() && documentoValido();
+      allow read, update, delete: if false;
+    }
+
+    // ---- Numeri Mancanti: pubblica per decisione aziendale ----
+    // Lettura, creazione e aggiornamento senza login, con controlli
+    // sulla forma del documento. Cancellazione solo da autenticati.
+    function commessaNumeriValida() {
+      let d = request.resource.data;
+      return d is map
+        && d.size() <= 20
+        && (!('codice' in d) || (d.codice is string && d.codice.size() <= 100))
+        && d.cartelle is map
+        && d.cartelle.size() <= 10
+        && (!('filo' in d.cartelle) || (d.cartelle.filo is list && d.cartelle.filo.size() <= 10000))
+        && (!('cavo' in d.cartelle) || (d.cartelle.cavo is list && d.cartelle.cavo.size() <= 10000))
+        && (!('adesive' in d.cartelle) || (d.cartelle.adesive is list && d.cartelle.adesive.size() <= 10000))
+        && (!('targhette' in d.cartelle) || (d.cartelle.targhette is list && d.cartelle.targhette.size() <= 10000))
+        && (!('morsetti' in d.cartelle) || (d.cartelle.morsetti is list && d.cartelle.morsetti.size() <= 10000));
+    }
+
+    match /numeri_mancanti_commesse/{id} {
+      allow read: if true;
+      allow create, update: if commessaNumeriValida();
+      allow delete: if autenticato();
+    }
+
+    // ---- Tutto il resto: negato ----
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -3,7 +3,7 @@
 // Solo cache. Le notifiche sono gestite da firebase-messaging-sw.js
 // ============================================
 
-const CACHE_NAME = 'mecroy-cache-v2';
+const CACHE_NAME = 'mecroy-cache-v3-auth';
 
 // File da mettere in cache (per funzionamento offline)
 const FILES_TO_CACHE = [
@@ -11,6 +11,7 @@ const FILES_TO_CACHE = [
   './index.html',
   './style.css',
   './script.js',
+  './lingue.js',
   './manifest.json',
   './images/logo.png',
   './images/logo-192.png',
@@ -71,9 +72,10 @@ self.addEventListener('fetch', (event) => {
   
   // Per HTML, JS, CSS → SEMPRE dalla rete (aggiornamento automatico)
   const url = event.request.url;
-  const isHTML = url.endsWith('.html') || url.endsWith('/') || url.includes('index.html');
-  const isJS = url.endsWith('.js');
-  const isCSS = url.endsWith('.css');
+  const pathname = new URL(url).pathname;
+  const isHTML = pathname.endsWith('.html') || pathname.endsWith('/');
+  const isJS = pathname.endsWith('.js');
+  const isCSS = pathname.endsWith('.css');
   
   if (isHTML || isJS || isCSS) {
     // NETWORK FIRST: prova la rete, se fallisce usa la cache

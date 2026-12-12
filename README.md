@@ -1,1 +1,130 @@
-# mec-roy2026
+# mec-roy2026 — MEC-ROY srls, gestione lavoro
+
+App web (GitHub Pages + Firebase Firestore) per registrazione ore,
+richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
+(stampa numeri/etichette). La sezione **Numeri Mancanti resta aperta
+senza login** per decisione aziendale; tutto il resto richiede
+l'accesso.
+
+## Sicurezza: passaggio a Firebase Authentication
+
+Prima le regole Firestore erano completamente pubbliche
+(`allow read, write: if true`) e le password degli utenti stavano in
+Firestore (hash SHA-256 o testo in chiaro). Ora:
+
+- Il login usa **Firebase Authentication** (Email/Password), ma
+  l'interfaccia chiede sempre il **nome utente** di sempre. Il nome
+  utente viene convertito in un'email sintetica su dominio riservato:
+  es. `Mario.Rossi` → `mario.rossi@mec-roy.example.com`
+  (normalizzazione: minuscole, accenti rimossi, caratteri non validi
+  sostituiti da `-`). Nel profilo Firestore (`utenti/<username>`)
+  vengono salvati `authUid` e `authEmail`; **la password non viene
+  più salvata in Firestore**.
+- **Migrazione graduale automatica**: al primo login con il nuovo
+  codice, se l'account Auth non esiste ancora, l'app verifica la
+  vecchia password in Firestore e, se corretta, crea l'account
+  Firebase Auth con quella password e rimuove il campo `password`
+  dal profilo. Se la vecchia password è più corta di 6 caratteri
+  (minimo Firebase), l'utente sceglie una nuova password in una
+  finestra dedicata.
+- Nuovi dipendenti: l'admin li crea dal pannello Dipendenti; l'app
+  crea l'account Auth con un'istanza secondaria di Firebase (l'admin
+  non viene sloggato) e salva solo il profilo. Password minima 6
+  caratteri. Nomi utente nuovi: solo lettere, numeri, `.` `_` `-`
+  (2–40 caratteri), perché diventano l'email sintetica di accesso.
+- Cambio password: ogni utente può cambiare la propria (icona
+  chiave) inserendo la password attuale (riauthentication Firebase).
+  L'admin **non** può cambiare la password Auth di un altro utente
+  dall'app: o la cambia l'utente stesso, o si reimposta dalla
+  console Firebase. Per un utente non ancora migrato, invece,
+  l'admin può impostare una nuova password dal pannello Dipendenti:
+  questo crea subito il suo account Auth.
+- Rimossa la password admin predefinita di riserva dal codice.
+  Rimossa la password in chiaro salvata in `localStorage`
+  ("Ricordami"): ora "Ricordami" usa la persistenza di Firebase Auth
+  (sessione mantenuta sul dispositivo) e in locale resta solo il
+  nome utente. Senza "Ricordami" la sessione dura solo la scheda.
+- **Impronta (WebAuthn)**: non usa più la password salvata.
+  L'impronta sblocca una sessione Firebase Auth già presente sul
+  dispositivo (quindi richiede "Ricordami" attivo). Dopo un logout
+  esplicito serve di nuovo la password una volta; poi l'impronta
+  torna a funzionare. Nota: la verifica WebAuthn avviene solo sul
+  dispositivo, senza verifica lato server.
+- Campi password con `type="password"` e autocomplete appropriato.
+- Lista Numeri Mancanti protetta da XSS (escape di codice/id
+  commessa, niente interpolazione in `onclick`).
+- Cancellazione commessa in Numeri Mancanti: conferma identità con
+  riautenticazione Firebase Auth dell'admin loggato.
+- I dati dell'app si caricano solo dopo il login (prima venivano
+  letti tutti da sloggati, inclusi gli utenti).
+
+## Passi manuali in console Firebase (ordine importante!)
+
+Progetto: **mec-roy-2026** — https://console.firebase.google.com
+
+1. **Prima di pubblicare il nuovo codice**: Authentication →
+   "Inizia" (se richiesto) → scheda *Sign-in method* → abilita
+   **Email/Password** e salva. (Se il codice venisse pubblicato
+   prima, l'app entra temporaneamente con la vecchia password e
+   mostra un avviso, ma la migrazione non avviene.)
+2. **Pubblica il nuovo codice** su GitHub (GitHub Pages si aggiorna
+   da solo). Le regole Firestore restano per ora quelle vecchie.
+3. **Migrazione utenti**: ogni collega (admin incluso) deve fare
+   almeno un login con nome utente e password di sempre. Al primo
+   login l'account viene migrato automaticamente. Chi ha una
+   password più corta di 6 caratteri ne sceglie una nuova.
+   Nel pannello Dipendenti, la colonna accesso mostra
+   "🔐 Firebase" per i migrati e "⚠️ Da migrare" per gli altri.
+4. **Verifica**: console Firebase → Authentication → Utenti:
+   devono esserci tutti i colleghi (email `...@mec-roy.example.com`).
+   Controlla anche che nessun profilo in Firestore → `utenti` abbia
+   ancora il campo `password`.
+5. **Solo ora pubblica le regole chiuse**: Firestore Database →
+   Regole → incolla il contenuto di `firestore.rules` → Pubblica.
+   Da questo momento solo gli utenti autenticati accedono ai dati;
+   `numeri_mancanti_commesse` resta pubblica in lettura/creazione/
+   aggiornamento (cancellazione solo da autenticati).
+   ⚠️ Chi non ha fatto il login di migrazione prima di questo passo
+   resterà fuori: andrà creato a mano in Authentication → Utenti
+   con email `<nome-utente-normalizzato>@mec-roy.example.com` e una
+   password da comunicargli, oppure andranno riaperte
+   temporaneamente le regole per fargli fare il primo login.
+6. **Pulizia consigliata**: in Firestore, documento `dati/main`,
+   elimina eventuali vecchi campi array `utenti`, `registrazioni`,
+   `richieste`, `notifiche` se ancora presenti (l'app li rimuove da
+   sola al primo salvataggio se la vecchia migrazione dati risulta
+   fatta). Contenevano anche le vecchie password.
+7. Consigliato: cambia le password che erano in chiaro o deboli,
+   perché finché le regole erano pubbliche chiunque poteva leggerle.
+   In particolare la password admin.
+
+## Limiti residui noti
+
+- **Ruoli**: admin/dipendente sono ancora basati sul campo `ruolo`
+  del profilo Firestore, non su custom claims Firebase. Un utente
+  autenticato tecnicamente potrebbe modificare il proprio profilo
+  via API e promuoversi admin. Per chiuderlo servono custom claims
+  (Cloud Function / Admin SDK) e regole che li controllano.
+- **Dati condivisi tra autenticati**: le regole consentono a ogni
+  utente autenticato di leggere/scrivere le collezioni di lavoro
+  (l'app carica tutti i dati per calendario, select, ecc.). Non c'è
+  isolamento per singolo dipendente a livello di regole.
+- **Numeri Mancanti pubblico**: chiunque abbia il link può vedere,
+  creare e modificare commesse/numeri (decisione aziendale). Non
+  può però cancellare commesse né accedere agli altri dati, una
+  volta pubblicate le regole chiuse.
+- **Eliminazione dipendente**: dall'app si eliminano profilo e
+  dati, ma l'account Firebase Auth va eliminato a mano in console
+  (Authentication → Utenti), perché dal browser non si può
+  cancellare l'account di un altro utente.
+- **Nome utente non modificabile**: è collegato a email sintetica,
+  documento profilo e riferimenti (ore, richieste). Per cambiarlo
+  serve creare un nuovo utente.
+- **Password dimenticata**: le email sintetiche non ricevono posta,
+  quindi il recupero via email non funziona. L'admin reimposta la
+  password dalla console Firebase (Authentication → Utenti →
+  menu dell'utente) oppure, se l'utente non è ancora migrato, dal
+  pannello Dipendenti.
+- La configurazione Firebase nel codice (`apiKey` ecc.) non è un
+  segreto: la protezione vera sono Authentication + regole
+  Firestore. Valutare in futuro anche Firebase App Check.
