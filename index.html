@@ -5,11 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MEC-ROY srls - Gestione lavoro </title>
 
+  <!-- CSS critico inline: la schermata di login si disegna subito,
+       senza aspettare style.css, Font Awesome o JavaScript. -->
   <style>
-    /* ✅ NASCONDE IL LOGIN ALL'AVVIO (evita il lampo bianco) */
-    #login-page { opacity: 0; transition: opacity 0.2s ease-in-out; }
-    #login-page.pronta { opacity: 1; }
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{background:linear-gradient(135deg,#01815f 0%,#036b34 50%,#003B33 100%);min-height:100vh;padding:20px;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;display:flex;justify-content:center;align-items:flex-start}
+    .container{background:linear-gradient(180deg,#fff 0%,#fafcfb 100%);border-radius:20px;padding:30px;max-width:1200px;width:100%;box-shadow:0 25px 70px rgba(0,0,0,.55);position:relative}
+    #main-page{display:none}
+    #caricamento-iniziale{display:none;text-align:center;padding:60px 20px;color:#00695C;font-weight:600}
+    html.sessione-probabile #login-page{display:none}
+    html.sessione-probabile #caricamento-iniziale{display:block}
+    .login-box{max-width:400px;margin:0 auto;padding:30px 20px}
+    .login-header,.logo-container{text-align:center;margin-bottom:25px}
+    .login-header p{color:#888}
+    .logo-img{width:160px;height:118px;max-width:160px;max-height:160px;object-fit:contain;border-radius:12px;margin-bottom:10px}
+    .azienda-nome{font-size:1.6em;color:#333;margin:5px 0}
+    .login-box input[type="text"],.login-box input[type="password"]{width:100%;padding:12px 16px;margin:8px 0;border:2px solid #dfe6e4;border-radius:10px;font-size:1em;background:#fff}
+    .ricordami-label{display:flex;align-items:center;gap:8px;margin:12px 0;cursor:pointer;font-size:.9em;color:#555}
+    .ricordami-label input{width:18px;height:18px;accent-color:#00695C}
+    .login-box button{width:100%;padding:14px;font-size:1.1em;margin-top:10px;background:linear-gradient(180deg,#00917d 0%,#00695C 50%,#005e51 100%);color:#fff;border:1px solid #004D40;border-radius:10px;font-weight:600;cursor:pointer}
+    .login-box button.btn-numeri-mancanti{background:linear-gradient(180deg,#fff 0%,#eef4f3 100%);border:2px solid #00695C;color:#00695C;font-weight:700}
+    .numeri-mancanti-login-separator{text-align:center;color:#888;margin:14px 0 4px;font-size:.9em}
+    .fas{display:inline-block;width:1.1em;text-align:center}
+    body.caricamento-js .login-box button{opacity:.65;pointer-events:none}
+    @media (max-width:600px){body{padding:6px}.container{padding:16px 12px}.login-box{padding:12px}.logo-img{width:120px;height:88px}}
   </style>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+  <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
+  <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
 
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#00695C" />
@@ -19,31 +44,53 @@
   <link rel="apple-touch-icon" href="images/logo-192.png" />
   <link rel="icon" href="images/logo-192.png" type="image/png">
 
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  <link rel="stylesheet" href="style.css" />
+  <!-- CSS completo e icone: caricamento asincrono, non bloccano il
+       primo disegno (il login è già coperto dal CSS critico sopra). -->
+  <link rel="preload" href="style.css?v=2026-compact1" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript>
+    <link rel="stylesheet" href="style.css?v=2026-compact1" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  </noscript>
 
-  <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-messaging-compat.js"></script>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-
-  <script src="logo.js"></script>
-  <script src="lingue.js"></script>
+  <!-- Solo ciò che serve subito (login + Numeri Mancanti), con defer:
+       il browser disegna la pagina mentre scarica gli script.
+       Messaging, JSZip, jsPDF, html2canvas e logo.js sono caricati
+       on-demand da script.js (caricaLibreriaLazy). -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
+  <script defer src="lingue.js?v=2026-compact1"></script>
+  <script>
+    // Se sul dispositivo c'è una sessione ricordata (senza impronta),
+    // mostra un breve "Caricamento..." invece di far lampeggiare il
+    // login prima dell'ingresso automatico. Fallback dopo 5s.
+    try {
+      var _u = localStorage.getItem('utente_loggato');
+      var _bio = _u && localStorage.getItem('bio_credentials_' + _u);
+      if (_u && localStorage.getItem('ricordami_attivo') === 'true' && !_bio) {
+        document.documentElement.classList.add('sessione-probabile');
+        setTimeout(function () {
+          document.documentElement.classList.remove('sessione-probabile');
+        }, 5000);
+      }
+    } catch (e) { /* localStorage non disponibile: login normale */ }
+    // Se script.js non arriva, dopo 6s i pulsanti si sbloccano comunque.
+    setTimeout(function () { document.body.classList.remove('caricamento-js'); }, 6000);
+  </script>
 </head>
-<body>
+<body class="caricamento-js">
 
 <div class="container" id="app-container">
 
+  <div id="caricamento-iniziale">⏳ Caricamento…</div>
+
   <!-- ===== LOGIN ===== -->
-  <div id="login-page" style="display: none;">
+  <div id="login-page">
     <div class="login-box">
       <div class="login-header">
         <div class="logo-container">
-          <img src="images/logo.png" alt="MEC-ROY srls" class="logo-img" 
+          <img src="images/logo-192.png" alt="MEC-ROY srls" class="logo-img" width="160" height="118" fetchpriority="high" decoding="async" 
                onerror="this.style.display='none';document.getElementById('logo-fallback').style.display='block';" />
           <div id="logo-fallback" style="display:none;">
             <i class="fas fa-industry" style="font-size:60px;color:#00695C;"></i>
@@ -95,7 +142,7 @@
         <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: nowrap; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid rgba(0,105,92,0.12); margin-bottom: 0px;">
       <div class="header-left" style="display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; flex: 1; min-width: 0;">
         <div class="logo-small">
-          <img src="images/logo.png" alt="MEC-ROY" class="logo-small-img" 
+          <img src="images/logo-192.png" alt="MEC-ROY" class="logo-small-img" width="79" height="58" loading="lazy" decoding="async" 
                onerror="this.style.display='none';" />
           <span class="azienda-small">MEC-ROY</span>
         </div>
@@ -137,8 +184,8 @@
     </header>
 
     <!-- SECONDO HEADER (Solo per Logout) - Spinto a destra e senza margini extra -->
-    <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: -5px; margin-bottom: 10px; width: 100%;">
-            <button onclick="logout()" class="btn-logout" style="background-color: #c82333 !important; color: white !important; border: 1px solid #b81e2d !important; border-radius: 6px !important; padding: 6px 12px !important; font-weight: bold !important; cursor: pointer; font-size: 0.65em !important;">
+    <div class="logout-row">
+            <button onclick="logout()" class="btn-logout">
         <i class="fas fa-sign-out-alt"></i> 
         <span data-i18n="header_logout">Logout</span>
       </button>
@@ -592,14 +639,14 @@
         <h2><i class="fas fa-folder-plus"></i> <span data-i18n="com_titolo">Gestione Commesse</span></h2>
         <p class="subtitle" data-i18n="com_sub">Scegli cosa vuoi fare</p>
         
-        <div style="display:flex; gap:20px; margin-top:20px; flex-wrap:wrap;">
-          <div onclick="mostraAggiungiCommessa()" style="flex:1; min-width:250px; background:#f8f9fa; border:2px solid #ddd; border-radius:10px; padding:30px; text-align:center; cursor:pointer; transition:0.3s;">
+        <div class="commesse-menu">
+          <div onclick="mostraAggiungiCommessa()" class="commessa-menu-box">
             <i class="fas fa-plus-circle" style="font-size:50px; color:#00695C;"></i>
             <h3 style="margin-top:15px;" data-i18n="com_aggiungi_box">Aggiungi Commessa</h3>
             <p style="color:#666; font-size:0.9em;" data-i18n="com_aggiungi_box_sub">Crea nuove commesse e gestisci i nomi</p>
           </div>
           
-          <div onclick="mostraAnalizzaCommessa()" style="flex:1; min-width:250px; background:#f8f9fa; border:2px solid #ddd; border-radius:10px; padding:30px; text-align:center; cursor:pointer; transition:0.3s;">
+          <div onclick="mostraAnalizzaCommessa()" class="commessa-menu-box">
             <i class="fas fa-chart-line" style="font-size:50px; color:#00695C;"></i>
             <h3 style="margin-top:15px;" data-i18n="com_analizza_box">Analizza Commessa</h3>
             <p style="color:#666; font-size:0.9em;" data-i18n="com_analizza_box_sub">Vedi i giorni, i dipendenti e le descrizioni</p>
@@ -1257,53 +1304,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script src="script.js?v=2026-auth1"></script>
-
-<script>
-  // Controllo se Firebase è stato caricato
-  if (typeof firebase === 'undefined') {
-    console.error('❌ Firebase non è stato caricato. Controlla la connessione o il firewall.');
-  } else {
-    
-    // ⭐ GESTIONE SERVICE WORKER: PULIZIA VECCHI E REGISTRAZIONE NUOVO
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', async () => {
-        try {
-          // 1. Cerchiamo e disinstalliamo eventuali vecchi Service Worker (es. sw.js)
-          const registrations = await navigator.serviceWorker.getRegistrations();
-          for (let registration of registrations) {
-            if (registration.active && registration.active.scriptURL.includes('sw.js')) {
-              await registration.unregister();
-              console.log('🗑️ Vecchio sw.js disinstallato con successo');
-            }
-          }
-
-          // 2. Registriamo il Service Worker corretto di Firebase
-          navigator.serviceWorker.register('./firebase-messaging-sw.js')
-            .then((registration) => {
-              console.log('✅ Service Worker Firebase registrato con successo:', registration.scope);
-            })
-            .catch((error) => {
-              console.warn('⚠️ Errore registrazione Service Worker (non bloccante):', error);
-            });
-
-        } catch (err) {
-          console.warn('Errore durante la gestione dei Service Worker:', err);
-        }
-      });
-    }
-
-    // Inizializzazione Firebase Messaging
-    if (firebase.messaging && firebase.messaging.isSupported()) {
-      try {
-        const messaging = firebase.messaging();
-        console.log('✅ Firebase Messaging inizializzato correttamente');
-      } catch (e) {
-        console.warn('⚠️ Firebase Messaging non disponibile:', e);
-      }
-    }
-  }
-</script>
+<script defer src="script.js?v=2026-compact1"></script>
 
 </body>
 </html>

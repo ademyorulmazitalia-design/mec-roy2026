@@ -32,6 +32,87 @@ const firebaseConfig = {
 };
 
 firebase.initializeApp(firebaseConfig);
+
+// ============================================
+// CARICAMENTO ON-DEMAND DELLE LIBRERIE PESANTI
+// ============================================
+// JSZip, jsPDF, html2canvas, Firebase Messaging e il logo base64
+// servono solo per export/backup/stampa/notifiche: non vengono più
+// scaricati all'apertura, ma alla prima funzione che li richiede.
+// La promessa è in cache (una sola richiesta anche con più click);
+// in caso di errore la cache si azzera, così si può riprovare.
+const LIBRERIE_LAZY = {
+  jszip: {
+    src: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+    pronta: () => typeof window.JSZip === 'function',
+    nome: 'JSZip (backup ZIP)'
+  },
+  jspdf: {
+    src: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+    pronta: () => !!(window.jspdf && window.jspdf.jsPDF),
+    nome: 'jsPDF (generazione PDF)'
+  },
+  html2canvas: {
+    src: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+    pronta: () => typeof window.html2canvas === 'function',
+    nome: 'html2canvas (generazione PDF)'
+  },
+  messaging: {
+    src: 'https://www.gstatic.com/firebasejs/10.4.0/firebase-messaging-compat.js',
+    pronta: () => !!(window.firebase && typeof firebase.messaging === 'function'),
+    nome: 'Firebase Messaging (notifiche)'
+  },
+  logo: {
+    src: 'logo.js',
+    pronta: () => typeof window.LOGO_BASE64 === 'string' && !!window.LOGO_BASE64,
+    nome: 'logo per PDF'
+  }
+};
+const _promesseLibrerieLazy = {};
+
+function caricaLibreriaLazy(chiave) {
+  const lib = LIBRERIE_LAZY[chiave];
+  if (!lib) return Promise.reject(new Error('Libreria sconosciuta: ' + chiave));
+  if (lib.pronta()) return Promise.resolve();
+  if (_promesseLibrerieLazy[chiave]) return _promesseLibrerieLazy[chiave];
+
+  _promesseLibrerieLazy[chiave] = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = lib.src;
+    script.async = true;
+    const timeout = setTimeout(() => {
+      pulisci();
+      reject(new Error('Tempo scaduto caricando ' + lib.nome + '. Controlla la connessione e riprova.'));
+    }, 20000);
+    function pulisci() {
+      clearTimeout(timeout);
+      script.onload = null;
+      script.onerror = null;
+    }
+    script.onload = () => {
+      pulisci();
+      if (lib.pronta()) resolve();
+      else reject(new Error(lib.nome + ' caricata ma non disponibile. Riprova.'));
+    };
+    script.onerror = () => {
+      pulisci();
+      script.remove();
+      reject(new Error('Impossibile caricare ' + lib.nome + '. Controlla la connessione e riprova.'));
+    };
+    document.head.appendChild(script);
+  }).catch(err => {
+    // Niente cache dell'errore: il prossimo click riprova da capo.
+    delete _promesseLibrerieLazy[chiave];
+    throw err;
+  });
+
+  return _promesseLibrerieLazy[chiave];
+}
+
+function caricaLibrerieLazy(chiavi) {
+  return Promise.all(chiavi.map(caricaLibreriaLazy));
+}
+
 const db = firebase.firestore();
 const auth = (typeof firebase.auth === 'function') ? firebase.auth() : null;
 
@@ -711,6 +792,7 @@ async function entraInApp(profilo, opzioni = {}) {
     }
 
     const mostraMain = () => {
+      document.documentElement.classList.remove('sessione-probabile');
       document.getElementById('login-page').style.display = 'none';
       document.getElementById('main-page').style.display = 'block';
       document.getElementById('errore').style.display = 'none';
@@ -2310,6 +2392,10 @@ function esportaOreMese() {
 // (sostituisce il vecchio metodo con rotation)
 // ============================================
 async function generaPDFMultipagina(pdf, container, pageW, pageH, margin, orientation = 'landscape') {
+  await caricaLibreriaLazy('html2canvas');
+  // Lascia dipingere il contenitore fuori schermo prima della cattura
+  // (sostituisce la vecchia attesa fissa di 300ms negli export).
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const canvas = await html2canvas(container, {
     scale: 2, useCORS: true, allowTaint: true,
     backgroundColor: '#ffffff', logging: false
@@ -2485,7 +2571,7 @@ async function esportaPDF() {
   document.body.appendChild(container);
 
   try {
-    await new Promise(r => setTimeout(r, 300));
+    await caricaLibrerieLazy(['jspdf', 'html2canvas']);
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     await generaPDFMultipagina(pdf, container, 297, 210, 8, 'landscape');
@@ -3514,7 +3600,7 @@ async function esportaPDFCommessa() {
   document.body.appendChild(container);
 
   try {
-    await new Promise(r => setTimeout(r, 300));
+    await caricaLibrerieLazy(['jspdf', 'html2canvas']);
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     await generaPDFMultipagina(pdf, container, 210, 297, 8, 'portrait');
@@ -3794,7 +3880,7 @@ async function esportaPDFDipendente() {
   document.body.appendChild(container);
 
   try {
-    await new Promise(r => setTimeout(r, 300));
+    await caricaLibrerieLazy(['jspdf', 'html2canvas']);
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     await generaPDFMultipagina(pdf, container, 210, 297, 8, 'portrait');
@@ -3824,7 +3910,8 @@ async function eseguiBackup() {
   msg.innerHTML = '<div class="info-msg">⏳ Generazione backup in corso...</div>';
 
   try {
-    await new Promise(r => setTimeout(r, 100));
+    await caricaLibreriaLazy('jszip');
+    await new Promise(r => requestAnimationFrame(r));
     const zip = new JSZip();
     const dataOggi = new Date().toISOString().split('T')[0];
     const nomeCartella = `MEC-ROY_Backup_${dataOggi}`;
@@ -3879,6 +3966,7 @@ async function eseguiBackup() {
 // NUMERI MANCANTI
 // ============================================
 function apriNumeriMancanti() {
+  document.documentElement.classList.remove('sessione-probabile');
   if (!utenteCorrente) _nmApertoSenzaLogin = true;
   document.getElementById('login-page').style.display = 'none';
   document.getElementById('main-page').style.display = 'block';
@@ -4359,6 +4447,7 @@ async function nmCondividiCartella() {
     const numeri = (commessa.cartelle && commessa.cartelle[nmCartellaCorrente]) || [];
     if (numeri.length === 0) { alert('⚠️ Nessun numero da condividere'); return; }
     const numColonne = NM_CARTELLE_COLONNE[nmCartellaCorrente] || 3;
+    await caricaLibreriaLazy('jspdf');
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = 210, pageH = 297, margin = 12;
@@ -4432,6 +4521,7 @@ async function nmCondividiTuttaCommessa() {
     });
     if (cartelleDaStampare.length === 0) { alert('⚠️ Nessun numero inserito in questa commessa'); return; }
 
+    await caricaLibreriaLazy('jspdf');
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = 210, pageH = 297, margin = 12;
@@ -5461,6 +5551,25 @@ function saltaAlProssimo(input) {
 // ============================================
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
+// Firebase Messaging + il suo service worker vengono caricati solo
+// dopo il login, quando servono le notifiche: non all'apertura.
+let _messagingPromise = null;
+function ottieniMessaging() {
+  if (_messagingPromise) return _messagingPromise;
+  _messagingPromise = (async () => {
+    await caricaLibreriaLazy('messaging');
+    if (!firebase.messaging.isSupported || !firebase.messaging.isSupported()) return null;
+    if ('serviceWorker' in navigator) {
+      await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+    }
+    return firebase.messaging();
+  })().catch(err => {
+    _messagingPromise = null;
+    throw err;
+  });
+  return _messagingPromise;
+}
+
 async function chiediPermessoNotifiche() {
   if (!utenteCorrente || !utenteCorrente.username) return;
   if (!('Notification' in window)) return;
@@ -5473,13 +5582,11 @@ async function chiediPermessoNotifiche() {
   }
 
   try {
-    // 2. ASPETTA CHE IL SERVICE WORKER SIA PRONTO
-    // navigator.serviceWorker.ready è una promessa che si risolve SOLO quando il SW è attivo
-    console.log('⏳ Attendo che il Service Worker sia pronto...');
+    // 2. Carica Messaging e registra il suo service worker (lazy)
+    const messaging = await ottieniMessaging();
+    if (!messaging) return;
     const swReg = await navigator.serviceWorker.ready;
     console.log('✅ Service Worker pronto, scope:', swReg.scope);
-
-    const messaging = firebase.messaging();
 
     // 3. ORA chiedi il token, passando la registrazione esplicita
     const token = await messaging.getToken({
@@ -5511,15 +5618,19 @@ async function chiediPermessoNotifiche() {
 async function ascoltaRinnovoToken() {
   if (!utenteCorrente) return;
   try {
-    const messaging = firebase.messaging();
-    messaging.onTokenRefresh(async () => { await chiediPermessoNotifiche(); });
+    const messaging = await ottieniMessaging();
+    if (messaging && typeof messaging.onTokenRefresh === 'function') {
+      messaging.onTokenRefresh(async () => { await chiediPermessoNotifiche(); });
+    }
   } catch (err) {}
 }
 
 // ============================================
 // LOGO / HELPER PDF
 // ============================================
-function caricaLogoPerPDF() {
+async function caricaLogoPerPDF() {
+  // logo.js (logo base64, ~68KB) si scarica solo alla prima stampa PDF.
+  try { await caricaLibreriaLazy('logo'); } catch (e) { return null; }
   return new Promise((resolve) => {
     if (typeof LOGO_BASE64 === 'undefined' || !LOGO_BASE64) { resolve(null); return; }
     const img = new Image();
@@ -5578,6 +5689,7 @@ function caricaCredenzialiSalvate() {
 }
 
 function mostraSchermataLogin() {
+  document.documentElement.classList.remove('sessione-probabile');
   const loginPage = document.getElementById('login-page');
   if (loginPage) {
     loginPage.style.display = 'block';
@@ -5788,6 +5900,7 @@ function iniettaBottoneMigrazione() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+  document.body.classList.remove('caricamento-js');
   popolaTendinaLingua();
   caricaLinguaSalvata();
   caricaCredenzialiSalvate();

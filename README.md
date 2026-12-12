@@ -128,3 +128,36 @@ Progetto: **mec-roy-2026** — https://console.firebase.google.com
 - La configurazione Firebase nel codice (`apiKey` ecc.) non è un
   segreto: la protezione vera sono Authentication + regole
   Firestore. Valutare in futuro anche Firebase App Check.
+
+## Velocità di caricamento (2026-perf1)
+
+- La schermata di login si disegna subito con CSS critico inline:
+  non aspetta più JavaScript, Firebase Auth, style.css o Font Awesome
+  (caricati in modo asincrono/`defer`).
+- JSZip, jsPDF, html2canvas, Firebase Messaging e `logo.js` (logo
+  base64 per i PDF) non vengono scaricati all'apertura: li carica
+  `caricaLibreriaLazy()` in `script.js` alla prima funzione che li
+  richiede (export PDF, backup ZIP, stampa Numeri Mancanti,
+  notifiche dopo il login). In caso di errore di rete compare un
+  messaggio chiaro e il pulsante si può riprovare.
+- Chi ha "Ricordami" attivo vede un breve "Caricamento…" invece del
+  login che lampeggia prima dell'ingresso automatico.
+- Cache-busting aggiornato a `?v=2026-compact1` (vedi sotto).
+
+## Grafica responsive compatta (2026-compact1)
+
+- Su telefono il layout resta vicino all'originale e compatto:
+  header in una riga bassa con controlli icona da 36px (la select
+  azienda, se presente, va su una seconda riga bassa), logout
+  sottile, tab in griglia densa a 3 colonne basse, tutte visibili
+  senza scorrere tanto per scendere.
+- Pulsanti azione compatti (36-40px), paddings ridotti, input a
+  16px (niente zoom automatico su iPhone), testi leggibili.
+- Niente elementi fuori schermo o sovrapposti da 320px in su; le
+  tabelle scorrono orizzontalmente solo dentro il loro contenitore,
+  la pagina non scorre mai di lato.
+- Modali dentro lo schermo con chiusura 38x38; Numeri Mancanti con
+  commesse 2 colonne e cartelle 3 colonne.
+- Desktop quasi invariato; supporto RTL per l'arabo.
+- Cache-busting `?v=2026-compact1`, cache service worker
+  `mecroy-cache-v6-compact`.

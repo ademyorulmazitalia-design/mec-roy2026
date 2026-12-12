@@ -770,6 +770,8 @@ input[disabled] {
 /* ============================================ */
 .logo-container { text-align: center; margin-bottom: 25px; }
 .logo-img {
+  width: 160px;
+  height: 118px;
   max-width: 160px;
   max-height: 160px;
   object-fit: contain;
@@ -859,25 +861,18 @@ input.smart-time::placeholder { color: #bbb; letter-spacing: 3px; }
   90% { transform: translateX(-1px); }
 }
 
-#login-page .login-header {
-  animation: loginFadeSlideUp 0.35s ease-out both;
-}
-#login-page .logo-container {
-  animation: loginZoomIn 0.45s ease-out both;
-  animation-delay: 0.05s;
-}
-
+/* Ingresso login immediato: niente contenuti nascosti in attesa di
+   animazioni (prima campi/pulsanti comparivano dopo ~0,7s). Resta solo
+   una micro-transizione che non ritarda la leggibilità. */
+#login-page .login-header,
+#login-page .logo-container,
 .login-anim-1,
 .login-anim-2,
 .login-anim-3,
 .login-anim-4 {
-  opacity: 0;
-  animation: loginFadeSlideUp 0.28s ease-out forwards;
+  opacity: 1;
+  animation: none;
 }
-.login-anim-1 { animation-delay: 0.15s; }
-.login-anim-2 { animation-delay: 0.23s; }
-.login-anim-3 { animation-delay: 0.31s; }
-.login-anim-4 { animation-delay: 0.39s; }
 
 #login-page .login-box button:active {
   transform: scale(0.97);
@@ -4400,4 +4395,537 @@ header {
   .btn-piccolo i {
     font-size: 0.75em !important;
   }
+}
+
+/* ============================================================
+   RESPONSIVE CONSOLIDATO (2026)
+   Blocco finale: corregge le regole sparse precedenti che su
+   telefono forzavano header su una riga, riducevano pulsanti e
+   testi a 24-28px e lasciavano elementi fuori schermo.
+   Identita visiva invariata (verde petrolio, scheda bianca).
+   ============================================================ */
+
+/* --- Salvaguardie generali, tutti gli schermi --- */
+html { -webkit-text-size-adjust: 100%; }
+html, body { max-width: 100%; overflow-x: clip; }
+body { align-items: flex-start; }
+.container, #main-page, .panel, .form-card, .modal-content { min-width: 0; }
+img, video, canvas, svg { max-width: 100%; }
+button, input, select, textarea { max-width: 100%; font-family: inherit; }
+button { overflow-wrap: break-word; }
+h1, h2, h3, h4, p, label, td, th, .subtitle, .hint { overflow-wrap: break-word; }
+.table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.modal { padding: 16px; box-sizing: border-box; }
+.modal-content { width: min(600px, 100%); max-height: calc(100dvh - 32px); }
+.modal-dettaglio-commessa-content, .nm-popup-content {
+  width: min(1200px, 100%) !important;
+  max-height: calc(100dvh - 32px) !important;
+}
+.nm-popup-content { width: min(700px, 100%) !important; }
+.modal-header { gap: 12px; }
+.modal-header h2, .modal-header-left { min-width: 0; }
+.modal-close {
+  flex: 0 0 auto;
+  width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-inline-start: auto;
+  line-height: 1;
+}
+.dropdown-menu, .dropdown-richiesta-menu {
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+}
+.logout-row {
+  display: flex; justify-content: flex-end; align-items: center;
+  width: 100%; margin: 0 0 12px;
+}
+.btn-logout {
+  min-height: 40px !important; padding: 8px 16px !important; font-size: 0.9em !important;
+  background: linear-gradient(180deg, #ef4a5c 0%, #c82333 100%);
+  color: #fff; border: 1px solid #b81e2d; cursor: pointer; font-weight: 700;
+}
+.commesse-menu { display: flex; gap: 20px; margin-top: 20px; flex-wrap: wrap; }
+.btn-darkmode, .btn-password, .btn-notifica { min-width: 40px; min-height: 40px; }
+.tab { min-height: 40px; }
+.commessa-menu-box {
+  flex: 1 1 220px; min-width: 0;
+  background: #f8f9fa; border: 2px solid #ddd; border-radius: 10px;
+  padding: 30px; text-align: center; cursor: pointer; transition: 0.3s;
+}
+.dark-mode .commessa-menu-box { background: #1e2a4a; border-color: #2a2a5a; color: #e0e0e0; }
+.foto-editor-container { width: min(260px, 100%); height: auto; aspect-ratio: 1; }
+.foto-editor-circle { width: min(200px, 72%); height: auto; aspect-ratio: 1; }
+
+/* RTL (arabo): allineamenti logici, niente sbordamenti */
+[dir="rtl"] th, [dir="rtl"] td, [dir="rtl"] .dropdown-item { text-align: right; }
+[dir="rtl"] .tab i, [dir="rtl"] .panel h2 i, [dir="rtl"] .dropdown-item i { margin-right: 0; margin-left: 8px; }
+[dir="rtl"] .dropdown-menu { left: auto; right: 0; }
+[dir="rtl"] .dropdown-richiesta-menu { right: auto; left: 0; }
+[dir="rtl"] .select-lingua { margin-left: 0; margin-right: 8px; }
+[dir="rtl"] .badge-notifica-rossa { right: auto; left: -8px; }
+
+/* --- Tablet --- */
+@media (max-width: 1024px) {
+  body { padding: 12px; }
+  .container { padding: 20px; }
+  header, .header-left { flex-wrap: wrap !important; overflow-x: visible !important; }
+  .tabs { flex-wrap: wrap !important; }
+  .tab, .dropdown-btn { min-height: 44px; }
+}
+
+/* --- Telefono --- */
+@media (max-width: 768px) {
+  body { padding: 8px; }
+  .container { padding: 14px; border-radius: 16px; }
+
+  /* Header: va a capo, niente scroll nascosto, aree tocco 44px */
+  header { flex-wrap: wrap !important; gap: 8px !important; padding-bottom: 10px; margin-bottom: 10px; }
+  .header-left {
+    flex-wrap: wrap !important; overflow-x: visible !important;
+    gap: 8px !important; width: 100%; flex: 1 1 100% !important;
+  }
+  .logo-small { gap: 8px !important; min-width: 0; }
+  .logo-small-img { max-height: 44px !important; width: auto; }
+  .azienda-small { font-size: 1.15em !important; white-space: normal; }
+  .user-badge {
+    padding: 6px 10px !important; font-size: 0.85em !important;
+    white-space: normal; max-width: 100%; min-height: 44px;
+  }
+  .user-badge i { display: inline-block; }
+  .btn-password, .btn-darkmode, .btn-notifica {
+    width: 44px !important; height: 44px !important; min-width: 44px;
+    font-size: 1em !important; padding: 0 !important; flex: 0 0 auto;
+  }
+  .select-lingua {
+    font-size: 1em; padding: 10px 28px 10px 10px; max-width: 110px;
+    min-height: 44px; margin-left: 0; flex: 0 1 auto;
+  }
+  #azienda-container { margin-left: 0 !important; flex: 1 1 140px; min-width: 0; }
+  #select-azienda {
+    width: 100%; max-width: 100%; min-height: 44px;
+    padding: 10px; font-size: 1em !important;
+  }
+  .logout-row { margin-bottom: 12px; }
+  .btn-logout {
+    padding: 10px 18px !important; font-size: 0.95em !important;
+    min-height: 44px !important; border-radius: 8px !important; margin-left: 0 !important;
+  }
+
+  /* Tab: griglia 2 colonne, tutte visibili, testo leggibile */
+  .tabs {
+    display: grid !important; grid-template-columns: 1fr 1fr;
+    gap: 8px !important; padding-bottom: 12px !important; margin-bottom: 14px;
+  }
+  .tab, .dropdown-btn {
+    width: 100%; min-height: 48px !important; padding: 10px 8px !important;
+    font-size: 0.92em !important; line-height: 1.25; text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    white-space: normal;
+  }
+  .tab i, .dropdown-item i { margin-right: 0; }
+  .dropdown { min-width: 0; }
+  .dropdown-menu {
+    min-width: min(220px, calc(100vw - 24px));
+    left: 0; transform: none;
+  }
+  #dropdown-operativita .dropdown-menu { left: auto; right: 0; }
+  [dir="rtl"] #dropdown-operativita .dropdown-menu { right: auto; left: 0; }
+  .dropdown-menu.aperto { animation: dropdownFadeIn 0.2s ease-out; }
+  .dropdown-item { min-height: 48px; padding: 12px !important; font-size: 0.95em !important; }
+
+  /* Pannelli, form, pulsanti */
+  .panel h2 { font-size: 1.3em !important; line-height: 1.3; }
+  .subtitle { font-size: 0.95em !important; margin-bottom: 14px; }
+  .form-card { padding: 16px !important; border-radius: 12px; }
+  .form-group { margin-bottom: 14px; }
+  .form-group label { font-size: 0.95em !important; margin-bottom: 6px; }
+  .form-group input, .form-group select, .form-group textarea,
+  .filtro-group input, .filtro-group select, .edit-input {
+    padding: 12px !important; font-size: 16px !important;
+    min-height: 48px !important; line-height: 1.3 !important; border-radius: 8px;
+  }
+  .form-group textarea { min-height: 76px !important; }
+  .form-row { flex-direction: column; gap: 0 !important; }
+  .form-row .form-group { min-width: 0; width: 100%; }
+  input.smart-time { font-size: 1.25em; min-height: 52px; }
+  .btn-primary, .btn-secondary, .btn-info, .btn-danger, .btn-warning,
+  .btn-success, .btn-approva, .btn-rifiuta, .btn-stampato,
+  .btn-azioni-richiesta, .btn-foto-dip {
+    min-height: 44px; padding: 10px 16px !important;
+    font-size: 0.95em !important; border-radius: 8px; line-height: 1.3;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-lg { width: 100%; min-height: 52px !important; padding: 12px 16px !important; font-size: 1em !important; }
+  .btn-piccolo { min-height: 44px !important; padding: 10px 14px !important; font-size: 0.9em !important; }
+  .ricordami-label { font-size: 0.95em; min-height: 44px; }
+  .ricordami-label input[type="checkbox"] { width: 22px !important; height: 22px; min-height: 0 !important; padding: 0 !important; flex: 0 0 auto; }
+
+  /* Login */
+  .login-box { padding: 8px 2px; max-width: 100%; }
+  .logo-img { width: min(140px, 55vw); height: auto; max-width: 140px; max-height: 110px; }
+  .azienda-nome { font-size: 1.45em; }
+  .login-box input { padding: 13px 14px !important; font-size: 16px !important; min-height: 52px; }
+  #login-page .login-box button:not(.btn-numeri-mancanti):not(.btn-usa-password):not(.btn-impronta-login-small),
+  #login-page .btn-impronta-login-small {
+    width: 100% !important; min-height: 52px !important; max-height: none !important;
+    padding: 12px 16px !important; font-size: 1.05em !important; line-height: 1.3 !important;
+  }
+  .btn-numeri-mancanti, .btn-usa-password { min-height: 52px; padding: 12px !important; font-size: 1em !important; }
+
+  /* Tabelle: scroll solo dentro il contenitore */
+  .table-wrapper table { min-width: 560px; font-size: 0.9em !important; }
+  th, td { padding: 10px !important; font-size: 0.92em; }
+  td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip {
+    min-width: 44px; min-height: 44px; padding: 8px !important; margin: 2px !important;
+  }
+  .dettaglio-output th, .dettaglio-output td { padding: 8px !important; }
+
+  /* Calendario */
+  .calendario-grid { gap: 4px; }
+  .calendario-giorno { min-height: 48px !important; padding: 6px 2px !important; font-size: 0.8em !important; }
+  .legenda, .legenda-calendario-compatta { font-size: 0.85em !important; gap: 10px !important; }
+  .cal-vista-selector { flex-direction: column; padding: 12px !important; }
+  .vista-radio { min-width: 0; width: 100%; min-height: 48px; padding: 12px !important; font-size: 0.95em !important; }
+  .calendario-dettagliato-info, .dipendente-info-box { flex-direction: column; align-items: stretch; }
+  .info-totali, .dipendente-info-box .info-dettagli { font-size: 0.9em !important; }
+
+  /* Richieste e notifiche */
+  .richiesta-card { padding: 14px !important; flex-direction: column; align-items: stretch; }
+  .richiesta-card .info { min-width: 0; }
+  .richiesta-card .azioni { flex-wrap: wrap; justify-content: stretch; }
+  .richiesta-card .azioni > * { flex: 1 1 140px; }
+  .dropdown-richiesta-menu { min-width: min(220px, calc(100vw - 32px)); }
+  .dropdown-richiesta-item { min-height: 48px; padding: 12px !important; font-size: 0.95em !important; }
+  .notifica-item { flex-wrap: wrap; gap: 6px; padding: 14px; }
+  .notifica-item .notifica-testo { min-width: 0; flex: 1 1 200px; }
+  .notifica-item .notifica-data { margin-left: 0; }
+
+  /* Filtri e gruppi */
+  .filtri-commessa { padding: 14px !important; }
+  .filtri-row { flex-direction: column; gap: 0; }
+  .filtro-group { min-width: 0; width: 100%; margin-bottom: 12px; }
+  .filtro-group label { font-size: 0.95em !important; }
+  .filtri-azioni { flex-direction: column; align-items: stretch; }
+  .filtri-azioni button { width: 100%; }
+  .filtro-dipendente-item { min-height: 44px; padding: 10px 14px !important; font-size: 0.92em !important; }
+  .gruppo-dipendente-header, .gruppo-giorno-header, .giorno-dettaglio-header {
+    flex-direction: column; align-items: flex-start; padding: 12px 14px !important; gap: 6px;
+  }
+  .gruppo-dipendente-header h4, .gruppo-giorno-header h4, .giorno-dettaglio-header h4 { font-size: 1em !important; }
+  .subtotale, .subtotale-giorno { font-size: 0.9em !important; padding: 4px 10px !important; white-space: normal; }
+
+  /* Dipendenti / commesse */
+  .dipendenti-azioni-wrapper { flex-direction: column; }
+  .dipendenti-azioni-wrapper button { width: 100%; margin-left: 0 !important; }
+  .commesse-menu { flex-direction: column; gap: 12px; }
+  .commessa-menu-box { padding: 22px 16px; }
+  .foto-nuovo-wrapper { flex-direction: column; align-items: center; text-align: center; }
+  .foto-nuovo-pulsanti { min-width: 0; width: 100%; }
+  .foto-avatar-xxl { width: min(160px, 60vw); height: auto; aspect-ratio: 1; }
+
+  /* Numeri Mancanti */
+  .nm-commesse-grid { grid-template-columns: 1fr; gap: 10px; }
+  .nm-commessa-header { padding: 14px !important; min-height: 64px; min-width: 0; }
+  .nm-commessa-codice { font-size: 1em !important; }
+  .nm-commessa-meta { font-size: 0.85em !important; }
+  .nm-btn-cancella-commessa { min-width: 52px; padding: 0 14px; }
+  .nm-cartelle-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
+  .nm-cartella { padding: 18px 8px !important; min-height: 112px !important; }
+  .nm-cartella-nome { font-size: 0.95em !important; overflow-wrap: anywhere; }
+  .nm-cartella-count { font-size: 0.85em !important; padding: 4px 12px !important; }
+  .nm-condividi-commessa-wrapper { flex-direction: column; gap: 10px; margin: 12px 0 18px; }
+  .btn-condividi-commessa { width: 100%; justify-content: center; min-height: 50px; margin-left: 0 !important; padding: 12px !important; font-size: 0.95em !important; }
+  .nm-header-con-ricerca { flex-wrap: wrap; padding: 12px 14px !important; }
+  .nm-header-left { flex: 1 1 auto; }
+  .nm-header-left h2 { white-space: normal; font-size: 1.05em !important; }
+  .nm-icona-ricerca { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .nm-header-con-ricerca .nm-barra-ricerca { flex: 1 1 160px; min-width: 0; min-height: 44px; }
+  .nm-barra-ricerca input { font-size: 16px !important; min-width: 0; }
+  .nm-btn-clear-ricerca { min-width: 44px; min-height: 44px; }
+  .nm-popup-content { width: 100% !important; max-height: calc(100dvh - 16px) !important; border-radius: 16px !important; }
+  .nm-popup-body { padding: 14px !important; max-height: none; }
+  .nm-input-wrapper { flex-direction: column; }
+  .nm-input-numero { padding: 13px !important; font-size: 16px !important; min-height: 52px; min-width: 0; }
+  .nm-input-wrapper .btn-primary { width: 100%; min-height: 50px; white-space: normal; }
+  .nm-input-wrapper-cavo { flex-wrap: wrap; gap: 8px !important; }
+  .nm-cavo-box { flex: 1 1 120px !important; min-width: 0 !important; min-height: 52px; }
+  .nm-cavo-input { font-size: 16px !important; padding: 12px 0 !important; }
+  .nm-input-wrapper-cavo .btn-primary { width: 100% !important; min-height: 50px; white-space: normal; }
+  .nm-lista-numeri { min-height: 120px; max-height: 38dvh; padding: 8px !important; }
+  .nm-numero-item { padding: 10px !important; flex-wrap: wrap; }
+  .nm-numero-testo { font-size: 0.98em !important; min-width: 0; overflow-wrap: anywhere; }
+  .nm-btn-azione, .nm-btn-duplica { width: 44px !important; height: 44px !important; font-size: 0.95em !important; }
+  .nm-popup-azioni { justify-content: stretch; }
+  .nm-popup-azioni > button { flex: 1 1 150px; }
+  .nm-formato-commessa { padding: 12px !important; gap: 6px; }
+  .nm-input-cifre { width: 76px !important; font-size: 1.15em !important; padding: 10px 6px !important; min-height: 50px; }
+  .nm-input-chars { width: 112px !important; font-size: 1.15em !important; padding: 10px 6px !important; min-height: 50px; }
+  .nm-preview { font-size: 0.95em !important; overflow-wrap: anywhere; }
+
+  /* Modali */
+  .modal { padding: 8px; align-items: flex-start; overflow-y: auto; }
+  .modal-content, .modal-dettaglio-commessa-content {
+    width: 100% !important; max-width: 100% !important;
+    max-height: calc(100dvh - 16px) !important; border-radius: 16px !important; margin: auto 0;
+  }
+  .modal-header { padding: 14px 16px !important; }
+  .modal-header h2 { font-size: 1.15em !important; line-height: 1.3; }
+  .modal-body { padding: 16px !important; }
+  .modal-header-left { flex-wrap: wrap; gap: 10px; }
+  .backup-opzione { padding: 14px !important; min-height: 56px; }
+  .backup-opzione strong { font-size: 0.98em !important; }
+  .backup-opzione small { font-size: 0.88em !important; }
+  .protocollo-input-wrapper { gap: 4px !important; justify-content: space-between !important; }
+  .protocollo-digit, .protocollo-digit-modale {
+    flex: 1 1 0 !important; width: auto !important; min-width: 0 !important;
+    max-width: none !important; height: 48px !important; font-size: 1.1em !important;
+  }
+  .welcome-content { padding: 20px; max-width: 100%; }
+  .welcome-nome { font-size: clamp(1.5em, 8vw, 2.2em); overflow-wrap: anywhere; }
+}
+
+/* --- Telefoni stretti --- */
+@media (max-width: 400px) {
+  body { padding: 6px; }
+  .container { padding: 12px; }
+  .tabs { grid-template-columns: 1fr 1fr; gap: 6px !important; }
+  .tab, .dropdown-btn { font-size: 0.88em !important; padding: 10px 6px !important; }
+  .nm-cartelle-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; }
+  .nm-cartella { min-height: 104px !important; }
+  .nm-input-cifre { width: 68px !important; }
+  .nm-input-chars { width: 100px !important; }
+  .calendario-giorno { min-height: 44px !important; font-size: 0.75em !important; }
+}
+@media (max-width: 340px) {
+  .tabs { grid-template-columns: 1fr; }
+  .nm-cartelle-grid { grid-template-columns: 1fr !important; }
+  .azienda-small { font-size: 1.05em !important; }
+}
+
+/* Aree di tocco minime anche su desktop/tablet */
+#login-page .login-box button:not(.btn-numeri-mancanti):not(.btn-usa-password):not(.btn-impronta-login-small),
+#login-page .btn-impronta-login-small {
+  width: min(320px, 100%) !important; min-height: 46px !important; max-height: none !important;
+  padding: 10px 18px !important; font-size: 1em !important; line-height: 1.3 !important;
+}
+.btn-piccolo { min-height: 36px !important; padding: 7px 12px !important; font-size: 0.82em !important; }
+td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 36px; min-height: 36px; }
+@media (max-width: 768px) {
+  #login-page .login-box button:not(.btn-numeri-mancanti):not(.btn-usa-password):not(.btn-impronta-login-small),
+  #login-page .btn-impronta-login-small { width: 100% !important; min-height: 52px !important; }
+  .btn-piccolo { min-height: 44px !important; }
+  td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip { min-width: 44px; min-height: 44px; }
+}
+
+/* ============================================================
+   COMPATTO (2026-compact1)
+   Feedback utente: pulsanti piccoli vanno bene, niente layout
+   su troppe righe che costringe a scorrere. Vicino
+   all'originale, ma pulito: header in una riga bassa (la
+   select azienda, se presente, va su una seconda riga bassa),
+   tab in griglia densa 3 colonne basse, controlli 36-40px,
+   paddings ridotti. Zero elementi fuori schermo.
+   ============================================================ */
+
+@media (max-width: 1024px) {
+  .tab, .dropdown-btn { min-height: 40px; }
+}
+
+@media (max-width: 768px) {
+  body { padding: 6px; }
+  .container { padding: 10px; border-radius: 14px; }
+
+  /* --- Header: una riga bassa --- */
+  header {
+    flex-wrap: nowrap !important; gap: 6px !important;
+    padding-bottom: 6px !important; margin-bottom: 6px !important;
+  }
+  .header-left {
+    flex-wrap: wrap !important; overflow-x: visible !important;
+    gap: 6px !important; width: auto; flex: 1 1 auto !important;
+    align-items: center;
+  }
+  .logo-small { gap: 6px !important; flex: 0 0 auto; }
+  .logo-small-img { max-height: 30px !important; }
+  .azienda-small { font-size: 1em !important; white-space: nowrap; }
+  .user-badge {
+    padding: 3px 7px !important; font-size: 0.78em !important;
+    min-height: 0; gap: 5px !important; flex: 0 0 auto; white-space: nowrap;
+  }
+  #header-user-foto { width: 22px !important; height: 22px !important; flex: 0 0 auto; }
+  .btn-password, .btn-darkmode, .btn-notifica {
+    width: 36px !important; height: 36px !important; min-width: 36px; min-height: 36px;
+    font-size: 0.95em !important; padding: 0 !important; flex: 0 0 auto;
+  }
+  .select-lingua {
+    height: 36px; min-height: 36px; font-size: 16px;
+    padding: 4px 20px 4px 7px; max-width: 64px; flex: 0 0 auto;
+  }
+  /* Select azienda (solo admin): seconda riga bassa, a tutta larghezza */
+  #azienda-container { flex: 1 1 100% !important; order: 99; margin-left: 0 !important; }
+  #select-azienda {
+    width: 100% !important; max-width: 100% !important; height: 36px; min-height: 36px;
+    padding: 4px 8px; font-size: 16px !important;
+  }
+  .logout-row { margin: 0 0 6px; }
+  .btn-logout {
+    min-height: 34px !important; padding: 5px 12px !important;
+    font-size: 0.85em !important; border-radius: 7px !important;
+  }
+
+  /* --- Tab: griglia densa 3 colonne basse, tutte visibili --- */
+  .tabs {
+    display: grid !important; grid-template-columns: repeat(3, 1fr);
+    gap: 6px !important; padding-bottom: 8px !important; margin-bottom: 10px;
+  }
+  .tab, .dropdown-btn {
+    width: 100%; min-height: 40px !important; padding: 6px 4px !important;
+    font-size: 0.82em !important; line-height: 1.2; text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    white-space: normal;
+  }
+  .dropdown-item { min-height: 40px; padding: 9px 12px !important; font-size: 0.9em !important; }
+
+  /* --- Pannelli e form compatti --- */
+  .panel h2 { font-size: 1.15em !important; margin: 4px 0 4px; }
+  .subtitle { font-size: 0.88em !important; margin-bottom: 10px; }
+  .form-card { padding: 12px !important; border-radius: 10px; }
+  .form-group { margin-bottom: 10px; }
+  .form-group label { font-size: 0.88em !important; margin-bottom: 4px; }
+  .form-group input, .form-group select, .form-group textarea,
+  .filtro-group input, .filtro-group select, .edit-input {
+    padding: 8px 10px !important; font-size: 16px !important;
+    min-height: 42px !important; line-height: 1.25 !important; border-radius: 7px;
+  }
+  .form-group textarea { min-height: 64px !important; }
+  .form-row { flex-direction: row; flex-wrap: wrap; gap: 8px !important; }
+  .form-row .form-group { flex: 1 1 140px; min-width: 0; width: auto; }
+  input.smart-time { font-size: 1.15em; min-height: 44px; }
+  .btn-primary, .btn-secondary, .btn-info, .btn-danger, .btn-warning,
+  .btn-success, .btn-approva, .btn-rifiuta, .btn-stampato,
+  .btn-azioni-richiesta, .btn-foto-dip {
+    min-height: 38px; padding: 7px 12px !important;
+    font-size: 0.9em !important; border-radius: 7px; line-height: 1.25;
+  }
+  .btn-lg { width: 100%; min-height: 44px !important; padding: 9px 14px !important; font-size: 0.95em !important; }
+  .btn-piccolo { min-height: 34px !important; padding: 6px 10px !important; font-size: 0.85em !important; }
+  .ricordami-label { font-size: 0.9em; min-height: 38px; }
+  .ricordami-label input[type="checkbox"] { width: 20px !important; height: 20px; }
+
+  /* --- Login compatto --- */
+  .login-box { padding: 4px 2px; }
+  .login-header, .logo-container { margin-bottom: 14px !important; }
+  .logo-img { width: min(112px, 45vw); max-width: 112px; max-height: 86px; }
+  .azienda-nome { font-size: 1.3em; margin: 4px 0 2px; }
+  .login-box input { padding: 10px 12px !important; font-size: 16px !important; min-height: 46px; margin-bottom: 10px; }
+  #login-page .login-box button:not(.btn-numeri-mancanti):not(.btn-usa-password):not(.btn-impronta-login-small),
+  #login-page .btn-impronta-login-small {
+    width: 100% !important; min-height: 46px !important;
+    padding: 9px 14px !important; font-size: 1em !important;
+  }
+  .btn-numeri-mancanti, .btn-usa-password { min-height: 46px; padding: 9px !important; font-size: 0.95em !important; }
+  .numeri-mancanti-login-separator { margin: 10px 0; }
+
+  /* --- Tabelle --- */
+  .table-wrapper table { min-width: 600px; font-size: 0.88em !important; }
+  td:last-child { white-space: nowrap; }
+  th, td { padding: 7px 8px !important; font-size: 0.88em; }
+  td .btn-warning, td .btn-danger, td .btn-success, td .btn-foto-dip {
+    min-width: 36px; min-height: 36px; padding: 6px !important; margin: 1px !important;
+  }
+
+  /* --- Calendario --- */
+  .calendario-giorno { min-height: 40px !important; padding: 4px 2px !important; font-size: 0.78em !important; }
+  .cal-vista-selector { flex-direction: row; flex-wrap: wrap; padding: 10px !important; }
+  .vista-radio { flex: 1 1 140px; width: auto; min-height: 40px; padding: 9px !important; font-size: 0.9em !important; }
+
+  /* --- Richieste, notifiche, filtri --- */
+  .richiesta-card { padding: 10px !important; }
+  .notifica-item { padding: 10px; }
+  .filtri-commessa { padding: 10px !important; }
+  .filtri-row { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .filtro-group { flex: 1 1 150px; min-width: 0; width: auto; margin-bottom: 8px; }
+  .filtri-azioni { flex-direction: row; flex-wrap: wrap; }
+  .filtri-azioni button { width: auto; flex: 1 1 140px; }
+  .filtro-dipendente-item { min-height: 38px; padding: 8px 12px !important; font-size: 0.88em !important; }
+  .gruppo-dipendente-header, .gruppo-giorno-header, .giorno-dettaglio-header {
+    flex-direction: row; flex-wrap: wrap; align-items: center; padding: 9px 10px !important; gap: 6px;
+  }
+
+  /* --- Dipendenti / commesse --- */
+  .dipendenti-azioni-wrapper { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .dipendenti-azioni-wrapper button { width: auto; flex: 1 1 150px; margin-left: 0 !important; }
+  .commesse-menu { flex-direction: row; gap: 10px; }
+  .commessa-menu-box { flex: 1 1 140px; padding: 16px 10px; }
+
+  /* --- Numeri Mancanti compatto --- */
+  .nm-commesse-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .nm-commessa-header { padding: 10px !important; min-height: 52px; min-width: 0; gap: 7px; }
+  .nm-commessa-codice { font-size: 0.88em !important; overflow-wrap: anywhere; }
+  .nm-commessa-meta { font-size: 0.78em !important; }
+  .nm-commessa-header { min-width: 0; }
+  .nm-commessa-header > i.fa-folder { font-size: 1.3em; }
+  .nm-btn-cancella-commessa { flex: 0 0 40px; width: 40px; min-width: 40px; padding: 0; }
+  .nm-cartelle-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+  .nm-cartella { padding: 12px 4px !important; min-height: 84px !important; }
+  .nm-cartella-nome { font-size: 0.82em !important; overflow-wrap: anywhere; }
+  .nm-cartella-count { font-size: 0.76em !important; padding: 3px 9px !important; }
+  .nm-condividi-commessa-wrapper { flex-direction: row; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+  .btn-condividi-commessa { width: auto; flex: 1 1 150px; justify-content: center; min-height: 42px; margin-left: 0 !important; padding: 9px !important; font-size: 0.9em !important; }
+  .nm-header-con-ricerca { padding: 9px 10px !important; }
+  .nm-icona-ricerca { width: 38px; height: 38px; }
+  .nm-header-con-ricerca .nm-barra-ricerca { min-height: 38px; }
+  .nm-btn-clear-ricerca { min-width: 38px; min-height: 38px; }
+  .nm-popup-body { padding: 12px !important; }
+  .nm-input-wrapper { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .nm-input-numero { flex: 1 1 160px; padding: 10px !important; font-size: 16px !important; min-height: 44px; min-width: 0; }
+  .nm-input-wrapper .btn-primary { width: auto; flex: 1 1 120px; min-height: 44px; }
+  .nm-cavo-box { min-height: 44px; }
+  .nm-input-wrapper-cavo .btn-primary { width: auto !important; flex: 1 1 120px; min-height: 44px; }
+  .nm-lista-numeri { min-height: 100px; padding: 7px !important; }
+  .nm-numero-item { padding: 7px 8px !important; }
+  .nm-numero-testo { font-size: 0.94em !important; }
+  .nm-btn-azione, .nm-btn-duplica { width: 38px !important; height: 38px !important; font-size: 0.9em !important; }
+  .nm-input-cifre { width: 70px !important; min-height: 44px; padding: 8px 6px !important; }
+  .nm-input-chars { width: 104px !important; min-height: 44px; padding: 8px 6px !important; }
+
+  /* --- Modali --- */
+  .modal { padding: 6px; }
+  .modal-content, .modal-dettaglio-commessa-content, .nm-popup-content {
+    max-height: calc(100dvh - 12px) !important; border-radius: 14px !important;
+  }
+  .modal-header { padding: 10px 12px !important; }
+  .modal-header h2 { font-size: 1.05em !important; }
+  .modal-body { padding: 12px !important; }
+  .modal-close { width: 38px; height: 38px; }
+  .backup-opzione { padding: 11px !important; min-height: 48px; }
+  .protocollo-digit, .protocollo-digit-modale { height: 42px !important; }
+}
+
+@media (max-width: 430px) {
+  /* Niente testo logo: resta l'immagine, controlli tutti in una riga */
+  .azienda-small { display: none; }
+  .tab, .dropdown-btn { font-size: 0.76em !important; gap: 4px; padding: 6px 2px !important; overflow: hidden; }
+  .tab i:not(.dropdown-arrow) { display: none; }
+  .dropdown-arrow { font-size: 0.8em; }
+}
+@media (max-width: 400px) {
+  .container { padding: 9px; }
+  .tabs { grid-template-columns: repeat(3, 1fr); gap: 5px !important; }
+  .tab, .dropdown-btn { font-size: 0.78em !important; padding: 6px 3px !important; min-height: 38px !important; }
+  .nm-cartelle-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 6px !important; }
+  .nm-cartella { min-height: 78px !important; }
+  .calendario-giorno { min-height: 38px !important; }
+}
+@media (max-width: 359px) {
+  .nm-commesse-grid { grid-template-columns: 1fr; }
+  .user-badge .badge { font-size: 0.72em; }
+  .btn-password, .btn-darkmode, .btn-notifica { width: 34px !important; height: 34px !important; min-width: 34px; }
+  .select-lingua { max-width: 58px; }
 }
