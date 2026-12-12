@@ -6,6 +6,14 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Intestazione tabella ore simmetrica (2026-fix20)
+
+Nel PDF "Esporta tabella ore", logo e scritta "MEC-ROY srls"
+sono ulteriormente ridotti e il blocco sinistro ha stessa
+larghezza e altezza minima del blocco studio Elena Roberti a
+destra, con mese centrato. Cache-busting `?v=2026-fix20`, cache
+service worker `mecroy-cache-v29-fix20`.
+
 ## Scritta azienda colore logo (2026-fix19)
 
 Nel PDF "Esporta tabella ore", la scritta "MEC-ROY srls" sotto
