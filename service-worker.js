@@ -9,9 +9,9 @@ const CACHE_NAME = 'mecroy-cache-v14-fix4';
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-fix4',
-  './script.js?v=2026-fix4',
-  './lingue.js?v=2026-fix4',
+  './style.css?v=2026-fix5',
+  './script.js?v=2026-fix5',
+  './lingue.js?v=2026-fix5',
   './manifest.json',
   './images/logo.png',
   './images/logo-192.png',

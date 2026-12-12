@@ -5702,7 +5702,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix4';
+const APP_VERSION = '2026-fix5';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -5823,7 +5823,16 @@ function ottieniMessaging() {
 // di qualsiasi await/lazy-load, altrimenti iOS/Chrome lo ignorano.
 // Senza gesto (chiamata automatica dopo il login) prepariamo il token
 // solo se il permesso è già stato concesso.
+let _notificheInCorso = false;
 async function chiediPermessoNotifiche(manuale) {
+  // Mai due attivazioni insieme (login automatico + tocco manuale):
+  // due requestPermission in parallelo fanno chiedere Allow due volte.
+  if (_notificheInCorso) return;
+  _notificheInCorso = true;
+  try { return await _chiediPermessoNotifiche(manuale); }
+  finally { _notificheInCorso = false; }
+}
+async function _chiediPermessoNotifiche(manuale) {
   const btn = document.getElementById('btn-attiva-notifiche');
   const avvisa = (chiave) => {
     if (!manuale) return;
@@ -5871,6 +5880,7 @@ async function chiediPermessoNotifiche(manuale) {
     // 1. Permesso: prima cosa, nel gesto del click. Compatibile con
     //    la vecchia forma a callback (Safari) che non ritorna Promise.
     if (Notification.permission === 'default') {
+      try { localStorage.setItem('mecroy_permesso_chiesto_il', new Date().toISOString()); } catch (e) {}
       const permesso = await conTimeoutNotifiche(new Promise(resolve => {
         let risolto = false;
         const done = p => { if (!risolto) { risolto = true; resolve(p); } };
@@ -5977,7 +5987,10 @@ function aggiornaPulsanteNotifiche() {
   // se il token fallisce, il pulsante resta per riprovare.
   let tokenOk = false;
   try { tokenOk = localStorage.getItem('mecroy_notifiche_attive') === 'true'; } catch (e) {}
-  const attive = ('Notification' in window) && Notification.permission === 'granted' && tokenOk;
+  // Permesso già concesso = mai più pulsante né richiesta Allow:
+  // il token si rinnova in silenzio al login. Il flag locale perso
+  // (altro contesto browser/app) non deve far ricomparire il pulsante.
+  const attive = ('Notification' in window) && Notification.permission === 'granted';
   btn.style.setProperty('display', attive ? 'none' : '', 'important');
   const btnDiag = document.getElementById('btn-diagnostica-notifiche');
   if (btnDiag) {
@@ -6003,6 +6016,8 @@ async function mostraDiagnosticaNotifiche() {
   riga('Telefono', dispositivoIOS() ? 'iPhone/iPad' : (/Android/i.test(navigator.userAgent) ? 'Android' : 'Altro'));
   riga('Apertura', appInStandalone() ? 'App installata (Home)' : 'Browser');
   riga('Permesso notifiche', ('Notification' in window) ? Notification.permission : 'Notification non disponibile');
+  riga('Indirizzo (origin)', location.origin + location.pathname);
+  try { riga('Permesso chiesto il', localStorage.getItem('mecroy_permesso_chiesto_il') || 'mai su questo contesto'); } catch (e) {}
   riga('Utente', (typeof utenteCorrente !== 'undefined' && utenteCorrente) ? utenteCorrente.username : '-');
   let tokenProfilo = false;
   try {
