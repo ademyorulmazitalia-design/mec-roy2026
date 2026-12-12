@@ -6,6 +6,18 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Splash unica (2026-fix34)
+
+Una sola splash visibile, mai due tipi in sequenza. Su Android in app
+installata Android/Chrome mostra gia' la sua splash nativa (solo logo
+tondo su #00695C, senza scritte) prima che la pagina si carichi e il
+codice web non puo' eliminarla: li' la splash interna non viene piu'
+mostrata e resta solo quella nativa. Su iPhone e browser, dove la
+nativa non c'e', compare solo la nostra per circa 1 secondo, identica
+alla nativa: sfondo #00695C, solo logo in cerchio bianco centrato da
+192px, niente scritte, rimozione secca senza dissolvenza. Cache-busting
+`?v=2026-fix34`, cache service worker `mecroy-cache-v43-fix34`.
+
 ## Logo unico splash (2026-fix33)
 
 Corretto il doppio logo all'apertura: prima Android/Chrome mostrava la
