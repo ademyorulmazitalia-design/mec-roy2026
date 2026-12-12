@@ -81,6 +81,14 @@
       .login-box button{min-height:37px;padding:7px 10px;font-size:.9em}
       .login-box button.btn-numeri-mancanti{min-height:45px}
     }
+
+    /* Splash interna identica alla nativa Android (fix37): solo logo
+       tondo bianco su #00695C, niente scritte, circa 3 secondi totali
+       all'apertura fredda per prolungare quella nativa. */
+    #splash-logo{position:fixed;inset:0;background:#00695C;z-index:100000;display:flex;align-items:center;justify-content:center}
+    #splash-logo .splash-cerchio{width:min(62vw,240px);aspect-ratio:1;background:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center}
+    #splash-logo img{width:72%;height:72%;object-fit:contain}
+    html.splash-salta #splash-logo{display:none}
   </style>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
@@ -98,10 +106,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix36" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix37" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix36" />
+    <link rel="stylesheet" href="style.css?v=2026-fix37" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -112,13 +120,22 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix36"></script>
+  <script defer src="lingue.js?v=2026-fix37"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
     // login prima dell'ingresso automatico.
-    // Nessuna splash interna (fix36): resta solo quella nativa
-    // Android/Chrome, mai un secondo logo.
+    // Splash circa 3 secondi totali (fix37): interna identica alla
+    // nativa Android (solo logo tondo, niente scritte). Solo apertura
+    // fredda: niente a refresh interno, reload o back/forward.
+    try {
+      var _nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+      if (sessionStorage.getItem('mecroy_splash_vista') === 'true' || _nav.type === 'reload' || _nav.type === 'back_forward') {
+        document.documentElement.classList.add('splash-salta');
+      } else {
+        sessionStorage.setItem('mecroy_splash_vista', 'true');
+      }
+    } catch (e) { /* sessionStorage non disponibile: splash normale */ }
     try {
       var _u = localStorage.getItem('utente_loggato');
       var _bio = _u && localStorage.getItem('bio_credentials_' + _u);
@@ -158,6 +175,20 @@
   </script>
 </head>
 <body class="caricamento-js">
+<div id="splash-logo" aria-hidden="true"><div class="splash-cerchio"><img src="images/logo-512.png" alt="" fetchpriority="high" decoding="async" /></div></div>
+<noscript><style>#splash-logo{display:none}</style></noscript>
+<script>
+  (function () {
+    var splash = document.getElementById('splash-logo');
+    if (!splash) return;
+    if (document.documentElement.classList.contains('splash-salta')) { splash.remove(); return; }
+    var androidInstallata = /Android/i.test(navigator.userAgent) &&
+      (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches);
+    // Android: nativa (~0,5s) + interna 2500ms = circa 3s totali.
+    // iPhone/browser: interna 3000ms.
+    setTimeout(function () { splash.remove(); }, androidInstallata ? 2500 : 3000);
+  })();
+</script>
 
 <div class="container" id="app-container">
 
@@ -234,7 +265,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix36'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix37'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1478,7 +1509,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix36"></script>
+<script defer src="script.js?v=2026-fix37"></script>
 
 </body>
 </html>

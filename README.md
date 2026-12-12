@@ -6,6 +6,17 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Splash circa 3 secondi (2026-fix37)
+
+Adem ha approvato circa 3 secondi totali anche con splash interna:
+ripristinata identica alla nativa Android/Chrome (sfondo #00695C, solo
+logo in cerchio bianco, niente scritte, stessa posizione centrata).
+Su Android in app installata dura 2500ms dopo il caricamento pagina
+(totale circa 3 secondi con la nativa); su iPhone e browser 3000ms.
+Solo apertura fredda (sessionStorage): niente a refresh interno,
+reload o back/forward. Cache-busting `?v=2026-fix37`, cache service
+worker `mecroy-cache-v46-fix37`.
+
 ## Niente splash interna (2026-fix36)
 
 Rimossa completamente la splash interna (DOM, CSS e JS) su tutti i
