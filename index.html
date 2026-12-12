@@ -64,10 +64,10 @@
     html.tema-scuro .numeri-mancanti-login-separator::before,html.tema-scuro .numeri-mancanti-login-separator::after{border-bottom-color:#2d413c}
     html.tema-scuro .ricordami-label{color:#aebfb9}
     html.tema-scuro.mostra-attiva-impronta #label-attiva-impronta{background:rgba(76,154,134,.16);border-color:#2e7a69;color:#aebfb9}
-.login-foto-slideshow{position:relative;width:100%;height:220px;margin:24px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
+.login-foto-slideshow{position:relative;width:100%;height:220px;margin:40px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
     .login-foto-slideshow img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease}
     .login-foto-slideshow img.attiva{opacity:1}
-    @media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:22px;border-radius:14px}}
+    @media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:38px;border-radius:14px}}
     @media (prefers-reduced-motion:reduce){.login-foto-slideshow img{transition:none}}
     @media (max-width:768px){
       body{padding:4px}
@@ -98,10 +98,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix22" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix23" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix22" />
+    <link rel="stylesheet" href="style.css?v=2026-fix23" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -112,7 +112,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix22"></script>
+  <script defer src="lingue.js?v=2026-fix23"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -203,9 +203,6 @@
       <button type="button" id="btn-usa-password" onclick="mostraFormPassword()" class="btn-usa-password login-anim-4" style="display:none;">
         <i class="fas fa-keyboard"></i> <span data-i18n="bio_usa_password">Usa password</span>
       </button>
-      <div class="numeri-mancanti-login-separator">
-        <span data-i18n="login_oppure">oppure</span>
-      </div>
       <button type="button" onclick="apriNumeriMancanti()" class="btn-numeri-mancanti login-anim-4">
         <i class="fas fa-list-ol"></i> <span data-i18n="login_numeri_mancanti">NUMERI MANCANTI</span>
       </button>
@@ -232,7 +229,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix22'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix23'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1480,7 +1477,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix22"></script>
+<script defer src="script.js?v=2026-fix23"></script>
 
 </body>
 </html>

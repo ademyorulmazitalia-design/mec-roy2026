@@ -6,6 +6,14 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Login foto abbassata senza OPPURE (2026-fix23)
+
+Nel login, le immagini slideshow sono abbassate ancora rispetto
+al pulsante Numeri Mancanti e la parola "OPPURE" con il suo
+separatore e stata rimossa. Cornice verde e scritta in grassetto
+di Numeri Mancanti restano invariate. Cache-busting
+`?v=2026-fix23`, cache service worker `mecroy-cache-v32-fix23`.
+
 ## Login Numeri Mancanti visibile (2026-fix22)
 
 Nel login, la foto slideshow e distaccata di piu dal pulsante
