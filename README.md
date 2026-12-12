@@ -6,6 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Condividi e Ho stampato per tutti (2026-fix29)
+
+In Numeri Mancanti, "Condividi" e "Ho stampato" sono ora visibili e
+funzionanti per tutti in tutte le cartelle, anche senza login, inclusi
+"Condividi / Stampa Commessa" e "Ho stampato tutto" nella schermata
+cartelle. Restano protette le altre azioni: duplica/modifica/cancella
+numero e cancellazione commessa solo admin loggato. Cache-busting
+`?v=2026-fix29`, cache service worker `mecroy-cache-v38-fix29`.
+
 ## Tab admin complete e azioni Numeri Mancanti (2026-fix28)
 
 Corrette insieme due sparizioni collegate al ritorno da Numeri Mancanti

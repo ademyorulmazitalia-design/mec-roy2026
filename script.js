@@ -5203,7 +5203,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix28',
+      creato_il: adesso.toISOString(), app: '2026-fix29',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5216,7 +5216,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix28',
+      creato_il: adesso.toISOString(), app: '2026-fix29',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5235,7 +5235,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix28',
+      creato_il: adesso.toISOString(), app: '2026-fix29',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5247,7 +5247,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix28\n` +
+    `Versione app: 2026-fix29\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -5377,14 +5377,14 @@ async function eseguiBackup() {
 // NUMERI MANCANTI
 // ============================================
 
-// ── Admin ricordato in Numeri Mancanti (2026-fix28) ───────────────
-// Aprendo Numeri Mancanti dal login, il ripristino completo viene
-// saltato per non entrare nella main: prima utenteCorrente restava
-// vuoto e Condividi/Ho stampato sparivano anche all'admin ricordato.
-// Qui verifichiamo SOLO il profilo della sessione Firebase Auth gia'
-// presente (stessa lettura profilo del ripristino, impronta inclusa),
-// senza caricare dati/main e senza indebolire le regole: Numeri
-// Mancanti resta pubblico, dipendente/senza login restano senza azioni admin.
+// ── Numeri Mancanti: azioni pubbliche e admin (2026-fix29) ───────
+// Per decisione di Adem, Condividi e Ho stampato (cartella e tutta la
+// commessa) sono visibili e funzionanti per tutti, anche senza login:
+// la collezione e' gia' pubblica in lettura/aggiornamento nelle regole.
+// Restano solo admin: duplica/modifica/cancella numero e cancellazione
+// commessa (quest'ultima richiede anche autenticazione nelle regole).
+// La verifica profilo ricordato resta per riconoscere l'admin dal login
+// senza entrare nella main e mostrare solo a lui le azioni protette.
 function nmUtenteVerificato() {
   return utenteCorrente || _nmProfiloVerificato;
 }
@@ -5903,7 +5903,6 @@ async function nmCancellaNumero(idNumero) {
 
 // ✅ FIX #27: transazione per "ho stampato"
 async function nmHoStampato() {
-  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   if (!(await confermaInApp('Segnare tutti i numeri di questa cartella come STAMPATI?', 'Stampati', { pericolo: false }))) return;
   try {
@@ -5922,7 +5921,6 @@ async function nmHoStampato() {
 }
 
 async function nmHoStampatoTutto() {
-  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente) return;
   if (!(await confermaInApp('Segnare TUTTI i numeri di TUTTE le cartelle come STAMPATI?', 'Stampati', { pericolo: false }))) return;
   try {
@@ -5945,7 +5943,6 @@ async function nmHoStampatoTutto() {
 
 // PDF cartella singola / commessa (jsPDF puro)
 async function nmCondividiCartella() {
-  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
@@ -6015,7 +6012,6 @@ async function nmCondividiCartella() {
 }
 
 async function nmCondividiTuttaCommessa() {
-  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente) { mostraAvviso('⚠️ Nessuna commessa selezionata'); return; }
   try {
     const doc = await nmGetCollection().doc(nmCommessaCorrente).get();
@@ -7057,7 +7053,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix28';
+const APP_VERSION = '2026-fix29';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
