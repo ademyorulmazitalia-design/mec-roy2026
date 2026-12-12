@@ -6,6 +6,19 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Coda offline registrazioni (2026-fix13)
+
+Se Registra Ore o Recupero Ore non hanno rete, la registrazione viene
+salvata sul telefono (memoria locale per username, senza password o
+token) e inviata automaticamente al ritorno della rete, alla
+riapertura dell'app, al ritorno in primo piano e con retry periodico
+mentre l'app è aperta. Indicatore in Registra Ore con elenco,
+Riprova ora e cancellazione dalla coda. Id client deterministico e
+controllo sovrapposizioni evitano doppioni. Android/Chrome può usare
+Background Sync per risvegliare l'app; iPhone invia a riapertura o
+ritorno online. Cache-busting `?v=2026-fix13`, cache service worker
+`mecroy-cache-v22-fix13`.
+
 ## Pulsante migrazione rimosso (2026-fix12)
 
 Rimosso dall'interfaccia il pulsante una tantum di migrazione dati

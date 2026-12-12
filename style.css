@@ -6066,3 +6066,15 @@ body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
 .commessa-nota{margin-top:8px;font-size:.82em;color:#666}
 .dark-mode .commessa-separatore,.dark-mode .commessa-anteprima{color:#4db6ac}
 .dark-mode .commessa-nota{color:#b0bec5}
+
+
+/* Coda offline registrazioni (2026-fix13): compatta da telefono */
+.coda-offline{margin-top:10px;padding:9px 10px;border:1px solid #f0c36d;background:#fff8e6;color:#5f4300;border-radius:10px;font-size:.86em}
+.coda-offline-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
+.coda-offline button{min-height:34px;padding:6px 10px;border-radius:8px}
+.coda-offline-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0 0;margin-top:7px;border-top:1px solid rgba(0,0,0,.08)}
+.coda-offline-item small{display:block;opacity:.82}
+.coda-offline-del{flex:0 0 auto;background:#fff;color:#b3261e;border:1px solid #efb3ae}
+.dark-mode .coda-offline{background:#2d2a1c;color:#f4d98c;border-color:#77652f}
+.dark-mode .coda-offline-item{border-top-color:rgba(255,255,255,.14)}
+.dark-mode .coda-offline-del{background:#3a2321;color:#ffb4ab;border-color:#7a3a35}

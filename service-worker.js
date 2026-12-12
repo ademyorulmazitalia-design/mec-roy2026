@@ -3,15 +3,15 @@
 // Solo cache. Le notifiche sono gestite da firebase-messaging-sw.js
 // ============================================
 
-const CACHE_NAME = 'mecroy-cache-v21-fix12';
+const CACHE_NAME = 'mecroy-cache-v22-fix13';
 
 // File da mettere in cache (per funzionamento offline)
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-fix12',
-  './script.js?v=2026-fix12',
-  './lingue.js?v=2026-fix12',
+  './style.css?v=2026-fix13',
+  './script.js?v=2026-fix13',
+  './lingue.js?v=2026-fix13',
   './manifest.json',
   './images/logo.png',
   './images/logo-192.png',
@@ -119,4 +119,14 @@ self.addEventListener('notificationclick', (event) => {
     for (const c of list) { if ('focus' in c) return c.focus(); }
     if (clients.openWindow) return clients.openWindow(url);
   }));
+});
+
+
+// Background Sync (Android/Chrome): risveglia le finestre aperte;
+// l'invio vero lo fa la pagina loggata, perché la coda è per utente
+// e serve la sessione Firebase Auth. iPhone: invio a riapertura/online.
+self.addEventListener('sync', (event) => {
+  if (event.tag !== 'mecroy-coda-offline') return;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(clients => clients.forEach(c => c.postMessage({ tipo: 'mecroy-coda-offline-sync' }))));
 });

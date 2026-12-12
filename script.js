@@ -1248,6 +1248,7 @@ function configuraEMostraMain(profilo, opzioni = {}) {
   } catch (e) {}
   inizializzaAppPerUtente(utenteCorrente);
   applicaTraduzioni();
+  renderCodaOffline();
   popolaTendinaLingua();
   configuraUIUtente(utenteCorrente);
   if (tabPrima && tabPrima !== pannelloAttivo()
@@ -1329,6 +1330,7 @@ async function entraInApp(profilo, opzioni = {}) {
       });
     }
     attivaAscoltoRealtime();
+    avviaRetryCodaOffline();
     _avvioDaCache = false;
     if (freschi) {
       mostraStatoAggiornamento(null);
@@ -2209,6 +2211,238 @@ async function eliminaCommessa(id) {
 }
 
 // ============================================
+// CODA OFFLINE REGISTRAZIONI / RECUPERO (2026-fix13)
+// Memoria locale durevole per username (localStorage: disponibile e
+// sincrono su iPhone Safari/PWA e Android Chrome; niente password
+// o token). Id client deterministico = id documento Firestore:
+// un retry dopo timeout non crea doppioni.
+// ============================================
+const CODA_OFFLINE_KEY = 'mecroy_coda_offline_v1';
+let _flushCodaInCorso = false;
+let _timerCodaOffline = null;
+
+function _codaLeggiTutte() {
+  try {
+    const raw = localStorage.getItem(CODA_OFFLINE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) { return {}; }
+}
+function _codaSalvaTutte(tutte) {
+  try { localStorage.setItem(CODA_OFFLINE_KEY, JSON.stringify(tutte)); return true; }
+  catch (e) { return false; }
+}
+function codaOfflineUtente(username) {
+  const tutte = _codaLeggiTutte();
+  const lista = tutte[chiaveUtente(username)] || [];
+  return Array.isArray(lista) ? lista.filter(x => x && x.client_id && x.payload) : [];
+}
+function _codaScriviUtente(username, lista) {
+  const tutte = _codaLeggiTutte();
+  const chiave = chiaveUtente(username);
+  if (lista.length) tutte[chiave] = lista; else delete tutte[chiave];
+  return _codaSalvaTutte(tutte);
+}
+function nuovoClientIdOffline() {
+  const rand = (window.crypto && crypto.getRandomValues)
+    ? Array.from(crypto.getRandomValues(new Uint32Array(2))).map(n => n.toString(36)).join('')
+    : Math.random().toString(36).slice(2, 12);
+  return 'off-' + Date.now().toString(36) + '-' + rand;
+}
+function _erroreReteOffline(err) {
+  const codice = String((err && err.code) || '').toLowerCase();
+  const msg = String((err && err.message) || err || '').toLowerCase();
+  return navigator.onLine === false
+    || codice.includes('unavailable') || codice.includes('network')
+    || codice.includes('deadline-exceeded') || codice === 'mecroy/timeout-rete'
+    || msg.includes('network') || msg.includes('offline')
+    || msg.includes('failed to fetch') || msg.includes('timeout');
+}
+function _conTimeoutRete(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(
+      Object.assign(new Error('timeout rete'), { code: 'mecroy/timeout-rete' })), ms || 8000))
+  ]);
+}
+function _sovrapponeOrari(aInizio, aFine, bInizio, bFine) {
+  return !!(aInizio && aFine && bInizio && bFine && !(aFine <= bInizio || aInizio >= bFine));
+}
+function trovaSovrapposizioneCoda(username, data, oraInizio, oraFine) {
+  const item = codaOfflineUtente(username).find(x => {
+    const p = x.payload || {};
+    const d = x.tipo === 'recupero' ? p.data : p.data;
+    return dataISO(d) === dataISO(data)
+      && _sovrapponeOrari(oraInizio, oraFine, p.ora_inizio, p.ora_fine);
+  });
+  return item ? item.payload : null;
+}
+function accodaOffline(tipo, payload) {
+  const username = payload.utente_id;
+  const lista = codaOfflineUtente(username);
+  const clientId = String(payload.id || nuovoClientIdOffline());
+  payload.id = clientId;
+  payload.client_id = clientId;
+  const esistente = lista.find(x => x.client_id === clientId);
+  if (!esistente) {
+    lista.push({
+      client_id: clientId, tipo, username,
+      payload: { ...payload },
+      created_at: payload.creata_offline_at || new Date().toISOString(),
+      attempts: 0, last_error: ''
+    });
+  }
+  if (!_codaScriviUtente(username, lista)) return false;
+  renderCodaOffline();
+  registraBackgroundSyncCoda();
+  return true;
+}
+async function registraBackgroundSyncCoda() {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.ready;
+    if (reg && reg.sync && typeof reg.sync.register === 'function') {
+      await reg.sync.register('mecroy-coda-offline');
+    }
+  } catch (e) { /* iPhone/fallback: online + riapertura */ }
+}
+function renderCodaOffline() {
+  const box = document.getElementById('coda-offline');
+  if (!box) return;
+  if (!utenteCorrente || utenteCorrente.ruolo === 'admin') { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const lista = codaOfflineUtente(utenteCorrente.username);
+  if (!lista.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const esc = typeof nmEscapaHtml === 'function' ? nmEscapaHtml : (x => String(x == null ? '' : x));
+  box.style.display = 'block';
+  box.innerHTML =
+    '<div class="coda-offline-head"><span>📴 ' + esc(t('coda_titolo').replace('{n}', lista.length)) + '</span>' +
+    '<button type="button" class="btn-primary" onclick="flushCodaOffline(true)">' + esc(t('coda_riprova')) + '</button></div>' +
+    lista.map(item => {
+      const p = item.payload || {};
+      const commessa = dati.commesse.find(c => String(c.id) === String(p.commessa_id));
+      const nome = commessa ? nomeCommessaDisplay(commessa) : '';
+      const etichetta = item.tipo === 'recupero' ? t('coda_recupero') : t('coda_registrazione');
+      return '<div class="coda-offline-item"><div><strong>' + esc(etichetta) + '</strong> ' +
+        esc(dataISO(p.data)) + ' ' + esc(p.ora_inizio || '') + '–' + esc(p.ora_fine || '') +
+        (nome ? '<small>' + esc(nome) + '</small>' : '') + '</div>' +
+        '<button type="button" class="coda-offline-del" aria-label="' + esc(t('coda_cancella')) +
+        '" onclick="cancellaDaCodaOffline(\'' + esc(item.client_id) + '\')">🗑️</button></div>';
+    }).join('');
+}
+async function cancellaDaCodaOffline(clientId) {
+  if (!utenteCorrente) return;
+  if (!(await confermaInApp(t('coda_conferma_cancella')))) return;
+  const lista = codaOfflineUtente(utenteCorrente.username)
+    .filter(x => x.client_id !== clientId);
+  _codaScriviUtente(utenteCorrente.username, lista);
+  renderCodaOffline();
+}
+async function _inviaItemCoda(item) {
+  const p = { ...item.payload, id: item.client_id, client_id: item.client_id };
+  if (item.tipo === 'recupero') {
+    const docSnap = await _conTimeoutRete(
+      _dbFirestore().collection('richieste').doc(item.client_id).get(), 8000);
+    if (docSnap.exists) return 'gia-presente';
+    const snap = await _conTimeoutRete(_dbFirestore().collection('richieste')
+      .where('utente_id', '==', p.utente_id).where('data', '==', p.data).get(), 8000);
+    let conflitto = false;
+    snap.forEach(d => {
+      const r = d.data();
+      if (r.tipo === 'recupero_ore' && ['pending', 'approvata'].includes(String(r.stato || '').toLowerCase())
+          && _sovrapponeOrari(p.ora_inizio, p.ora_fine, r.ora_inizio, r.ora_fine)) conflitto = true;
+    });
+    if (conflitto) return 'conflitto';
+    await _conTimeoutRete(richAggiungi(p), 10000);
+    upsertPerId(dati.richieste, p);
+    try { await inviaTriggerRichiesta(p); } catch (e) { /* richiesta salvata: trigger non blocca */ }
+    return 'inviata';
+  }
+  const docSnap = await _conTimeoutRete(
+    _dbFirestore().collection('registrazioni').doc(item.client_id).get(), 8000);
+  if (docSnap.exists) return 'gia-presente';
+  const snap = await _conTimeoutRete(_dbFirestore().collection('registrazioni')
+    .where('utente_id', '==', p.utente_id).where('data', '==', p.data).get(), 8000);
+  let conflitto = false;
+  snap.forEach(d => {
+    const r = d.data();
+    if (tipoRegistrazione(r) === 'lavoro'
+        && _sovrapponeOrari(p.ora_inizio, p.ora_fine, r.ora_inizio, r.ora_fine)) conflitto = true;
+  });
+  if (conflitto) return 'conflitto';
+  await _conTimeoutRete(regAggiungi(p), 10000);
+  upsertPerId(dati.registrazioni, p);
+  return 'inviata';
+}
+async function flushCodaOffline(manuale) {
+  if (_flushCodaInCorso || !utenteCorrente || utenteCorrente.ruolo === 'admin') return;
+  if (!_sessioneConfermata || !(auth && auth.currentUser)) { renderCodaOffline(); return; }
+  const username = utenteCorrente.username;
+  let lista = codaOfflineUtente(username);
+  renderCodaOffline();
+  if (!lista.length) return;
+  if (navigator.onLine === false) {
+    if (manuale) mostraAvviso(t('coda_errore'));
+    return;
+  }
+  _flushCodaInCorso = true;
+  let inviate = 0, giaPresenti = 0, conflitti = 0;
+  try {
+    for (const item of [...lista]) {
+      if (!utenteCorrente || chiaveUtente(utenteCorrente.username) !== chiaveUtente(username)) break;
+      try {
+        const esito = await _inviaItemCoda(item);
+        if (esito === 'conflitto') {
+          conflitti++;
+          lista = codaOfflineUtente(username).map(x => x.client_id === item.client_id
+            ? { ...x, attempts: (x.attempts || 0) + 1, last_error: 'sovrapposizione' } : x);
+          _codaScriviUtente(username, lista);
+        } else {
+          if (esito === 'inviata') inviate++; else giaPresenti++;
+          lista = codaOfflineUtente(username).filter(x => x.client_id !== item.client_id);
+          _codaScriviUtente(username, lista);
+        }
+      } catch (err) {
+        lista = codaOfflineUtente(username).map(x => x.client_id === item.client_id
+          ? { ...x, attempts: (x.attempts || 0) + 1, last_error: String((err && err.code) || 'rete') } : x);
+        _codaScriviUtente(username, lista);
+        if (_erroreReteOffline(err)) break;
+      }
+      renderCodaOffline();
+    }
+  } finally {
+    _flushCodaInCorso = false;
+    renderCodaOffline();
+  }
+  if (inviate) {
+    mostraAvviso(t('coda_inviata'));
+    if (typeof caricaRegistrazioniOggi === 'function') caricaRegistrazioniOggi();
+    if (typeof caricaRichiesteDipendente === 'function') caricaRichiesteDipendente();
+    if (typeof aggiornaBadgeRichieste === 'function') aggiornaBadgeRichieste();
+  }
+  if (giaPresenti) mostraAvviso(t('coda_gia_presente'));
+  if (conflitti || (manuale && !inviate && !giaPresenti && codaOfflineUtente(username).length)) {
+    mostraAvviso(t('coda_errore'));
+  }
+}
+function avviaRetryCodaOffline() {
+  renderCodaOffline();
+  flushCodaOffline(false);
+  if (_timerCodaOffline) return;
+  _timerCodaOffline = setInterval(() => {
+    if (!document.hidden) flushCodaOffline(false);
+  }, 60000);
+}
+window.addEventListener('online', () => flushCodaOffline(false));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) flushCodaOffline(false);
+});
+if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+  navigator.serviceWorker.addEventListener('message', event => {
+    if (event.data && event.data.tipo === 'mecroy-coda-offline-sync') flushCodaOffline(false);
+  });
+}
+
+// ============================================
 // SALVA REGISTRAZIONE
 // ✅ FIX #13: ID univoci (Date.now + random)
 // ✅ FIX #37: scrittura puntuale su collezione
@@ -2263,7 +2497,8 @@ async function salvaRegistrazione() {
   }
 
   // Controllo anti-sovrapposizione locale
-  const esistente = trovaSovrapposizione(utenteCorrente.username, data, ora_inizio, ora_fine);
+  const esistente = trovaSovrapposizione(utenteCorrente.username, data, ora_inizio, ora_fine)
+    || trovaSovrapposizioneCoda(utenteCorrente.username, data, ora_inizio, ora_fine);
   if (esistente) {
     msg.innerHTML = '<div class="error">❌ ' + messaggioSovrapposizione(data, esistente) + '</div>';
     return;
@@ -2291,7 +2526,9 @@ async function salvaRegistrazione() {
   const descrizioneFinale = descrizione + (isStraordinario ? ' (STRAORDINARIO)' : '');
 
   const nuovaReg = {
-    id: Date.now() * 1000 + Math.floor(Math.random() * 1000),
+    id: nuovoClientIdOffline(),
+    client_id: null,
+    creata_offline_at: new Date().toISOString(),
     utente_id: utenteCorrente.username,
     commessa_id: commessa_id,
     data: data,
@@ -2302,18 +2539,27 @@ async function salvaRegistrazione() {
     straordinario: isStraordinario,
     ore: oreLavorate
   };
+  nuovaReg.client_id = nuovaReg.id;
 
   _stoSalvandoReg = true;
   try {
+    if (navigator.onLine === false) {
+      if (!accodaOffline('registrazione', nuovaReg)) throw new Error('memoria locale non disponibile');
+      msg.innerHTML = '<div class="info-msg">' + nmEscapaHtml(t('coda_salvata')) + '</div>';
+      document.getElementById('ora-fine').value = '';
+      document.getElementById('descrizione').value = '';
+      document.getElementById('straordinario').checked = false;
+      return;
+    }
     // ✅ CONTROLLO ANTI-DOPPIONE SUL DATABASE
-    const verificaSnap = await _dbFirestore().collection('registrazioni')
+    const verificaSnap = await _conTimeoutRete(_dbFirestore().collection('registrazioni')
       .where('utente_id', '==', utenteCorrente.username)
       .where('data', '==', data)
       .where('ora_inizio', '==', ora_inizio)
       .where('ora_fine', '==', ora_fine)
       .where('commessa_id', '==', commessa_id)
       .where('descrizione', '==', descrizioneFinale)
-      .get();
+      .get(), 8000);
       
     if (!verificaSnap.empty) {
       msg.innerHTML = '<div class="error">❌ ' + messaggioSovrapposizione(data, nuovaReg) + '</div>';
@@ -2321,7 +2567,7 @@ async function salvaRegistrazione() {
       return;
     }
 
-    await regAggiungi(nuovaReg);
+    await _conTimeoutRete(regAggiungi(nuovaReg), 10000);
     upsertPerId(dati.registrazioni, nuovaReg);
     if (!msg.innerHTML.includes('arrotondate')) {
       msg.innerHTML = '<div class="success">✅ Registrazione salvata!</div>';
@@ -2334,7 +2580,14 @@ async function salvaRegistrazione() {
 
   } catch (err) {
     console.error('❌ Errore salvataggio:', err);
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    if (_erroreReteOffline(err) && accodaOffline('registrazione', nuovaReg)) {
+      msg.innerHTML = '<div class="info-msg">' + nmEscapaHtml(t('coda_salvata')) + '</div>';
+      document.getElementById('ora-fine').value = '';
+      document.getElementById('descrizione').value = '';
+      document.getElementById('straordinario').checked = false;
+    } else {
+      msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    }
   } finally {
     _stoSalvandoReg = false;
   }
@@ -2370,16 +2623,42 @@ async function inviaRichiesta() {
 
       const sovrapposizione = controllaSovrapposizioni(utenteCorrente.username, data, ora_inizio, ora_fine, 'recupero_ore');
       if (sovrapposizione) { msg.innerHTML = '<div class="error">❌ ' + sovrapposizione.messaggio + '</div>'; return; }
+      const inCoda = trovaSovrapposizioneCoda(utenteCorrente.username, data, ora_inizio, ora_fine);
+      if (inCoda) { msg.innerHTML = '<div class="error">❌ ' + messaggioSovrapposizione(data, inCoda) + '</div>'; return; }
 
       const richiesta = {
-        id: Date.now() * 1000 + Math.floor(Math.random() * 1000),
+        id: nuovoClientIdOffline(),
+        client_id: null,
+        creata_offline_at: new Date().toISOString(),
         utente_id: utenteCorrente.username,
         tipo, data, ora_inizio, ora_fine, commessa_id, descrizione_lavoro,
         stato: 'pending',
         data_richiesta: new Date().toISOString()
       };
+      richiesta.client_id = richiesta.id;
 
-      await richAggiungi(richiesta);
+      if (navigator.onLine === false) {
+        if (!accodaOffline('recupero', richiesta)) throw new Error('memoria locale non disponibile');
+        msg.innerHTML = '<div class="info-msg">' + nmEscapaHtml(t('coda_salvata')) + '</div>';
+        document.getElementById('recupero-data').value = '';
+        document.getElementById('recupero-ora-inizio').value = '';
+        document.getElementById('recupero-ora-fine').value = '';
+        document.getElementById('recupero-motivo').value = '';
+        return;
+      }
+      try {
+        await _conTimeoutRete(richAggiungi(richiesta), 10000);
+      } catch (err) {
+        if (_erroreReteOffline(err) && accodaOffline('recupero', richiesta)) {
+          msg.innerHTML = '<div class="info-msg">' + nmEscapaHtml(t('coda_salvata')) + '</div>';
+          document.getElementById('recupero-data').value = '';
+          document.getElementById('recupero-ora-inizio').value = '';
+          document.getElementById('recupero-ora-fine').value = '';
+          document.getElementById('recupero-motivo').value = '';
+          return;
+        }
+        throw err;
+      }
       upsertPerId(dati.richieste, richiesta);
       await inviaTriggerRichiesta(richiesta);
 
