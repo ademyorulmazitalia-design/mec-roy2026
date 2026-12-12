@@ -6,6 +6,19 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Splash prolungata circa 2 secondi (2026-fix35)
+
+Adem ha chiesto piu' tempo: la splash spariva troppo velocemente. La
+durata della splash nativa Android/Chrome non e' controllabile dal
+codice web, quindi su Android in app installata la splash interna
+identica alla nativa (sfondo #00695C, solo logo in cerchio bianco
+centrato 192px, niente scritte) viene ripristinata per 1600ms dopo il
+caricamento pagina, prolungando il totale a circa 2 secondi senza
+cambio di tipo, dimensione o posizione. Su iPhone e browser la splash
+interna dura 2000ms. Solo apertura fredda (sessionStorage): niente a
+refresh interno, reload o back/forward. Cache-busting `?v=2026-fix35`,
+cache service worker `mecroy-cache-v44-fix35`.
+
 ## Splash unica (2026-fix34)
 
 Una sola splash visibile, mai due tipi in sequenza. Su Android in app
