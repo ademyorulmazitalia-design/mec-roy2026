@@ -93,10 +93,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix15" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix16" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix15" />
+    <link rel="stylesheet" href="style.css?v=2026-fix16" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -107,7 +107,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix15"></script>
+  <script defer src="lingue.js?v=2026-fix16"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -965,42 +965,41 @@
 
 <!-- ===== MODALE BACKUP ===== -->
 <div id="modal-backup" class="modal">
-  <div class="modal-content" style="max-width:450px;">
+  <div class="modal-content backup-modal-content">
     <div class="modal-header">
       <h2><i class="fas fa-download"></i> <span data-i18n="mod_bk_titolo">Scarica Backup</span></h2>
       <span class="modal-close" onclick="chiudiModalBackup()">&times;</span>
     </div>
     <div class="modal-body">
-      <p style="margin-bottom:15px;color:#666;" data-i18n="mod_bk_cosa">Cosa vuoi scaricare?</p>
-
-      <div style="display:flex;flex-direction:column;gap:10px;">
+      <p class="backup-intro" data-i18n="mod_bk_cosa">Cosa vuoi scaricare?</p>
+      <div class="backup-opzioni">
         <label class="backup-opzione">
-          <input type="radio" name="backup-tipo" value="tutto" checked />
-          <div>
-            <strong>📦 <span data-i18n="mod_bk_tutto">Tutto</span></strong>
-            <small data-i18n="mod_bk_tutto_sub">Ore mensili + Dipendenti + Commesse</small>
-          </div>
+          <input type="radio" name="backup-tipo" value="completo" checked onchange="aggiornaOpzioniBackup()" />
+          <div><strong>📦 <span data-i18n="mod_bk_completo">Backup completo</span></strong>
+          <small data-i18n="mod_bk_completo_sub">Tutti i dati ripristinabili + cartelle dipendenti e commesse</small></div>
         </label>
         <label class="backup-opzione">
-          <input type="radio" name="backup-tipo" value="ore" />
-          <div>
-            <strong>⏰ <span data-i18n="mod_bk_ore">Solo Ore Mensili</span></strong>
-            <small data-i18n="mod_bk_ore_sub">Un file per ogni dipendente/mese</small>
-          </div>
+          <input type="radio" name="backup-tipo" value="dipendente" onchange="aggiornaOpzioniBackup()" />
+          <div><strong>👤 <span data-i18n="mod_bk_dipendente">Solo un dipendente</span></strong>
+          <small data-i18n="mod_bk_dipendente_sub">Sua cartella con profilo, ore per mese e richieste</small></div>
         </label>
+        <select id="backup-dipendente" class="backup-select" style="display:none;" aria-label="Dipendente"></select>
         <label class="backup-opzione">
-          <input type="radio" name="backup-tipo" value="commesse" />
-          <div>
-            <strong>📁 <span data-i18n="mod_bk_comm">Solo Commesse</span></strong>
-            <small data-i18n="mod_bk_comm_sub">Un file per ogni commessa</small>
-          </div>
+          <input type="radio" name="backup-tipo" value="commessa" onchange="aggiornaOpzioniBackup()" />
+          <div><strong>📁 <span data-i18n="mod_bk_commessa">Solo una commessa</span></strong>
+          <small data-i18n="mod_bk_commessa_sub">Ore e dati della commessa scelta</small></div>
+        </label>
+        <select id="backup-commessa" class="backup-select" style="display:none;" aria-label="Commessa"></select>
+        <label class="backup-opzione">
+          <input type="radio" name="backup-tipo" value="commesse" onchange="aggiornaOpzioniBackup()" />
+          <div><strong>🗂️ <span data-i18n="mod_bk_commesse">Tutte le commesse</span></strong>
+          <small data-i18n="mod_bk_commesse_sub">Cartella Commesse divisa, un file per commessa</small></div>
         </label>
       </div>
-
-      <button onclick="eseguiBackup()" class="btn-primary" style="width:100%;margin-top:20px;">
+      <p class="backup-nota" data-i18n="mod_bk_nota">Password e token notifiche non vengono mai inclusi.</p>
+      <button id="btn-esegui-backup" onclick="eseguiBackup()" class="btn-primary" style="width:100%;margin-top:14px;">
         <i class="fas fa-download"></i> <span data-i18n="mod_bk_scarica">Scarica ZIP</span>
       </button>
-
       <div id="msg-backup" style="margin-top:10px;"></div>
     </div>
   </div>
@@ -1445,7 +1444,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix15"></script>
+<script defer src="script.js?v=2026-fix16"></script>
 
 </body>
 </html>

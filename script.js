@@ -4970,55 +4970,375 @@ async function esportaPDFDipendente() {
 }
 
 // ============================================
-// BACKUP ZIP
+// BACKUP ZIP VERO (2026-fix16)
 // ============================================
+// Opzioni: completo / dipendente scelto / commessa scelta /
+// tutte le commesse. JSON ripristinabile + cartelle leggibili.
+// Password e token FCM non entrano mai nello ZIP; le foto profilo
+// base64 diventano file separati nella cartella del dipendente.
+// Nessun ripristino automatico: il JSON è strutturato per un
+// futuro ripristino controllato (vedi README.txt nello ZIP).
+const BACKUP_SEGRETI = new Set([
+  'password', 'token_fcm', 'tokens_fcm', 'fcm_token', 'fcm_tokens',
+  'token', 'secret', 'api_key', 'apikey', 'private_key'
+]);
+
+function backupNomeFile(testo, fallback = 'senza-nome') {
+  const pulito = String(testo ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '_')
+    .replace(/_+/g, '_').replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 80);
+  return pulito || fallback;
+}
+function backupNomeUnico(nome, usati) {
+  let candidato = nome, n = 2;
+  while (usati.has(candidato.toLowerCase())) candidato = `${nome}-${n++}`;
+  usati.add(candidato.toLowerCase());
+  return candidato;
+}
+function backupPulisci(valore) {
+  if (valore === null || valore === undefined) return valore;
+  if (typeof valore.toDate === 'function') return valore.toDate().toISOString();
+  if (valore instanceof Date) return valore.toISOString();
+  if (Array.isArray(valore)) return valore.map(backupPulisci);
+  if (typeof valore === 'object') {
+    const out = {};
+    Object.keys(valore).forEach(k => {
+      if (BACKUP_SEGRETI.has(k.toLowerCase())) return;
+      if (valore[k] !== undefined) out[k] = backupPulisci(valore[k]);
+    });
+    return out;
+  }
+  return valore;
+}
+function backupEsc(testo) {
+  return String(testo ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+function backupCsv(righe) {
+  const cella = v => {
+    const s = String(v ?? '');
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return '\uFEFF' + righe.map(r => r.map(cella).join(';')).join('\r\n') + '\r\n';
+}
+function backupJson(valore) {
+  return JSON.stringify(backupPulisci(valore), null, 2) + '\n';
+}
+function backupNomeUtente(u) {
+  if (!u) return '';
+  return [u.nome, u.cognome].filter(Boolean).join(' ').trim() || u.username || '';
+}
+function backupOre(r) {
+  if (Number.isFinite(Number(r && r.ore)) && Number(r.ore) > 0) return Number(r.ore);
+  const minuti = ora => {
+    const p = String(ora || '').split(':').map(Number);
+    return Number.isFinite(p[0]) && Number.isFinite(p[1]) ? p[0] * 60 + p[1] : null;
+  };
+  const a = minuti(r && r.ora_inizio), b = minuti(r && r.ora_fine);
+  return a !== null && b !== null && b > a ? (b - a) / 60 : 0;
+}
+function backupOrdinaRegistrazioni(arr) {
+  return [...(arr || [])].sort((a, b) =>
+    String(a.data || '').localeCompare(String(b.data || '')) ||
+    String(a.ora_inizio || '').localeCompare(String(b.ora_inizio || '')) ||
+    String(a.id || '').localeCompare(String(b.id || ''), 'it', { numeric: true }));
+}
+function backupHtmlTabella(titolo, intestazioni, righe) {
+  const th = intestazioni.map(h => `<th>${backupEsc(h)}</th>`).join('');
+  const tr = righe.map(r => '<tr>' + r.map(c => `<td>${backupEsc(c)}</td>`).join('') + '</tr>').join('');
+  return `<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>${backupEsc(titolo)}</title>` +
+    `<style>body{font-family:Arial,sans-serif;padding:20px;color:#233}table{width:100%;border-collapse:collapse;font-size:12px}` +
+    `th,td{border:1px solid #cfd8d3;padding:6px 8px;text-align:left}th{background:#00695C;color:#fff}h1{color:#00695C;font-size:20px}</style>` +
+    `</head><body><h1>${backupEsc(titolo)}</h1><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></body></html>\n`;
+}
+function backupRigheRegistrazioni(registrazioni, sorgente, conDipendente = true) {
+  const intestazioni = conDipendente
+    ? ['Data', 'Dipendente', 'Username', 'Commessa', 'Inizio', 'Fine', 'Ore', 'Tipo', 'Straordinario', 'Descrizione']
+    : ['Data', 'Commessa', 'Inizio', 'Fine', 'Ore', 'Tipo', 'Straordinario', 'Descrizione'];
+  const righe = backupOrdinaRegistrazioni(registrazioni).map(r => {
+    const u = (sorgente.utenti || []).find(x => String(x.username) === String(r.utente_id));
+    const c = (sorgente.commesse || []).find(x => String(x.id) === String(r.commessa_id));
+    const base = [r.data || '', c ? c.nome : (r.commessa || r.commessa_id || ''),
+      r.ora_inizio || '', r.ora_fine || '', backupOre(r).toFixed(2), r.tipo || '',
+      r.straordinario ? 'SI' : '', r.descrizione || ''];
+    return conDipendente
+      ? [base[0], backupNomeUtente(u) || r.utente_id || '', r.utente_id || '', ...base.slice(1)]
+      : base;
+  });
+  return { intestazioni, righe };
+}
+function backupRigheRichieste(richieste) {
+  return {
+    intestazioni: ['Username', 'Tipo', 'Stato', 'Data inizio', 'Data fine', 'Ora inizio', 'Ora fine', 'Commessa', 'Protocollo', 'Note', 'Motivo rifiuto'],
+    righe: [...(richieste || [])]
+      .sort((a, b) => String(a.data_inizio || a.data || '').localeCompare(String(b.data_inizio || b.data || '')))
+      .map(r => [r.utente_id || '', r.tipo || '', r.stato || '', r.data_inizio || r.data || '',
+        r.data_fine || '', r.ora_inizio || '', r.ora_fine || '', r.commessa || r.commessa_id || '',
+        r.protocollo || r.numero_protocollo || '', r.note || r.descrizione || '', r.motivo_rifiuto || ''])
+  };
+}
+
+// Estrae foto base64 dal profilo: file separato + riferimento nel JSON.
+function backupProfiloConFoto(utente, cartellaDipendente, nomeCartella) {
+  const profilo = backupPulisci(utente || {});
+  const foto = profilo.foto;
+  if (typeof foto === 'string' && foto.startsWith('data:image/')) {
+    const match = foto.match(/^data:image\/([a-zA-Z0-9.+-]+);base64,(.+)$/s);
+    if (match) {
+      const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+      const nomeFoto = `foto.${ext || 'jpg'}`;
+      try {
+        cartellaDipendente.file(nomeFoto, match[2], { base64: true });
+        delete profilo.foto;
+        profilo.foto_file = `Dipendenti/${nomeCartella}/${nomeFoto}`;
+      } catch (e) { /* foto non decodificabile: resta nel JSON */ }
+    }
+  }
+  return profilo;
+}
+
+function backupAggiungiDipendente(root, sorgente, utente, nomeCartella) {
+  const cartella = root.folder('Dipendenti').folder(nomeCartella);
+  const profilo = backupProfiloConFoto(utente, cartella, nomeCartella);
+  const registrazioni = (sorgente.registrazioni || [])
+    .filter(r => String(r.utente_id) === String(utente.username));
+  const richieste = (sorgente.richieste || [])
+    .filter(r => String(r.utente_id) === String(utente.username));
+  cartella.file('profilo.json', backupJson(profilo));
+  const reg = backupRigheRegistrazioni(registrazioni, sorgente, false);
+  cartella.file('registrazioni.csv', backupCsv([reg.intestazioni, ...reg.righe]));
+  cartella.file('registrazioni.html',
+    backupHtmlTabella(`Registrazioni ${backupNomeUtente(utente)}`, reg.intestazioni, reg.righe));
+  const rich = backupRigheRichieste(richieste);
+  cartella.file('richieste.csv', backupCsv([rich.intestazioni, ...rich.righe]));
+  // Ore divise per mese: Dipendenti/<nome>/ore/2026-12.html|csv
+  const perMese = {};
+  registrazioni.forEach(r => {
+    const mese = /^\d{4}-\d{2}/.test(String(r.data || '')) ? String(r.data).slice(0, 7) : 'senza-data';
+    (perMese[mese] = perMese[mese] || []).push(r);
+  });
+  Object.keys(perMese).sort().forEach(mese => {
+    const m = backupRigheRegistrazioni(perMese[mese], sorgente, false);
+    cartella.folder('ore').file(`${mese}.csv`, backupCsv([m.intestazioni, ...m.righe]));
+    cartella.folder('ore').file(`${mese}.html`,
+      backupHtmlTabella(`${backupNomeUtente(utente)} — ${mese}`, m.intestazioni, m.righe));
+  });
+  return { profilo, registrazioni, richieste };
+}
+
+function backupAggiungiCommessa(root, sorgente, commessa, nomeFile) {
+  const registrazioni = (sorgente.registrazioni || [])
+    .filter(r => String(r.commessa_id) === String(commessa.id));
+  const reg = backupRigheRegistrazioni(registrazioni, sorgente, true);
+  root.folder('Commesse').file(`${nomeFile}.csv`, backupCsv([reg.intestazioni, ...reg.righe]));
+  root.folder('Commesse').file(`${nomeFile}.html`,
+    backupHtmlTabella(`Commessa ${commessa.nome || commessa.id}`, reg.intestazioni, reg.righe));
+  return registrazioni;
+}
+
+// Costruisce lo ZIP. sorgente: collezioni già lette fresche da
+// Firestore. Ritorna {zip, nomeZip, conteggi}.
+function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new Date()) {
+  const zip = new ZipClass();
+  const data = adesso.toISOString().slice(0, 10);
+  const ora = adesso.toTimeString().slice(0, 5).replace(':', '');
+  const suffisso = { completo: 'completo', dipendente: 'dipendente', commessa: 'commessa', commesse: 'commesse' }[tipo] || tipo;
+  const nomeCartella = `MEC-ROY_Backup_${data}_${ora}_${suffisso}`;
+  const root = zip.folder(nomeCartella);
+  const conteggi = {};
+  const utenti = sorgente.utenti || [], commesse = sorgente.commesse || [];
+
+  const nomiDipendenti = new Map(), usatiDip = new Set();
+  utenti.forEach(u => {
+    const base = backupNomeFile(`${backupNomeUtente(u)} ${u.username || ''}`, backupNomeFile(u.username, 'dipendente'));
+    nomiDipendenti.set(String(u.username), backupNomeUnico(base, usatiDip));
+  });
+  const nomiCommesse = new Map(), usatiComm = new Set();
+  commesse.forEach(c => {
+    nomiCommesse.set(String(c.id),
+      backupNomeUnico(backupNomeFile(c.nome, `commessa-${c.id}`), usatiComm));
+  });
+
+  if (tipo === 'completo') {
+    const profili = utenti.map(u =>
+      backupAggiungiDipendente(root, sorgente, u, nomiDipendenti.get(String(u.username))).profilo);
+    commesse.forEach(c => backupAggiungiCommessa(root, sorgente, c, nomiCommesse.get(String(c.id))));
+    const collezioni = {
+      utenti: profili,
+      registrazioni: sorgente.registrazioni || [],
+      richieste: sorgente.richieste || [],
+      commesse,
+      aziende: sorgente.aziende || [],
+      notifiche: sorgente.notifiche || [],
+      numeri_mancanti_commesse: sorgente.numeri_mancanti_commesse || [],
+      dati_main: sorgente.dati_main || {}
+    };
+    Object.entries(collezioni).forEach(([nome, valore]) => {
+      root.folder('dati').file(`${nome}.json`, backupJson(valore));
+      conteggi[nome] = Array.isArray(valore) ? valore.length : 1;
+    });
+    // Numeri Mancanti leggibili, un file per commessa
+    const usatiNm = new Set();
+    (sorgente.numeri_mancanti_commesse || []).forEach(c => {
+      const nome = backupNomeUnico(backupNomeFile(c.codice || c.nome || c.id, 'numeri-mancanti'), usatiNm);
+      root.folder('Numeri Mancanti').file(`${nome}.json`, backupJson(c));
+    });
+    root.folder('dati').file('backup.json', backupJson({
+      formato: 'mec-roy-backup', versione: 1, tipo,
+      creato_il: adesso.toISOString(), app: '2026-fix16',
+      conteggi, collezioni
+    }));
+  } else if (tipo === 'dipendente') {
+    const utente = utenti.find(u => String(u.username) === String(selezione));
+    if (!utente) throw new Error(t('mod_bk_scegli_dip'));
+    const nomeCartellaDip = nomiDipendenti.get(String(utente.username));
+    const { profilo, registrazioni, richieste } =
+      backupAggiungiDipendente(root, sorgente, utente, nomeCartellaDip);
+    const commesseUsate = commesse.filter(c =>
+      registrazioni.some(r => String(r.commessa_id) === String(c.id)));
+    root.folder('dati').file('backup.json', backupJson({
+      formato: 'mec-roy-backup', versione: 1, tipo,
+      creato_il: adesso.toISOString(), app: '2026-fix16',
+      dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
+    }));
+    conteggi.dipendente = 1;
+    conteggi.registrazioni = registrazioni.length;
+    conteggi.richieste = richieste.length;
+  } else if (tipo === 'commessa' || tipo === 'commesse') {
+    const scelte = tipo === 'commessa'
+      ? commesse.filter(c => String(c.id) === String(selezione))
+      : commesse;
+    if (tipo === 'commessa' && scelte.length === 0) throw new Error(t('mod_bk_scegli_comm'));
+    const registrazioni = [];
+    scelte.forEach(c => {
+      registrazioni.push(...backupAggiungiCommessa(root, sorgente, c, nomiCommesse.get(String(c.id))));
+    });
+    root.folder('dati').file('commesse.json', backupJson(scelte));
+    root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
+    root.folder('dati').file('backup.json', backupJson({
+      formato: 'mec-roy-backup', versione: 1, tipo,
+      creato_il: adesso.toISOString(), app: '2026-fix16',
+      commesse: scelte, registrazioni
+    }));
+    conteggi.commesse = scelte.length;
+    conteggi.registrazioni = registrazioni.length;
+  } else {
+    throw new Error('Tipo backup non valido: ' + tipo);
+  }
+
+  root.file('README.txt',
+    `MEC-ROY srls — Backup ${tipo}\n` +
+    `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
+    `Versione app: 2026-fix16\n` +
+    `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
+    `Contenuto:\n` +
+    `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
+    `- Dipendenti/: cartella per dipendente con profilo, ore per mese e richieste (backup completo/dipendente).\n` +
+    `- Commesse/: un file HTML e CSV per commessa.\n` +
+    `- Numeri Mancanti/: un JSON per commessa (backup completo).\n\n` +
+    `Sicurezza: password e token notifiche NON sono inclusi. Le foto profilo, se presenti, sono file separati nelle cartelle dipendenti: lo ZIP contiene dati personali, custodirlo con cura.\n` +
+    `Ripristino: non automatico. Non importare a mano in Firebase senza una procedura controllata: contattare chi gestisce l'app.\n`);
+  return { zip, nomeZip: `${nomeCartella}.zip`, conteggi };
+}
+
+// Lettura fresca e completa da Firestore (mai solo cache locale).
+async function leggiSorgenteBackup() {
+  const db = _dbFirestore();
+  const [mainSnap, regSnap, richSnap, notSnap, utSnap, nmSnap] = await Promise.all([
+    db.collection('dati').doc('main').get(),
+    db.collection('registrazioni').get(),
+    db.collection('richieste').get(),
+    db.collection('notifiche').get(),
+    db.collection('utenti').get(),
+    db.collection('numeri_mancanti_commesse').get()
+  ]);
+  const mainData = mainSnap.exists ? (mainSnap.data() || {}) : {};
+  const sorgente = {
+    aziende: mainData.aziende || [{ id: 1, nome: 'MEC-ROY srls' }],
+    commesse: mainData.commesse || [],
+    registrazioni: [], richieste: [], notifiche: [], utenti: [],
+    numeri_mancanti_commesse: [],
+    dati_main: backupPulisci({
+      migrazione_fatta: mainData.migrazione_fatta === true,
+      migrazione_data: mainData.migrazione_data || null,
+      migrazione_conteggi: mainData.migrazione_conteggi || null,
+      aziende: mainData.aziende || [],
+      commesse: mainData.commesse || []
+    })
+  };
+  regSnap.forEach(d => sorgente.registrazioni.push(normalizzaIdDoc(d.data())));
+  richSnap.forEach(d => sorgente.richieste.push(normalizzaIdDoc(d.data())));
+  notSnap.forEach(d => sorgente.notifiche.push(normalizzaIdDoc(d.data())));
+  utSnap.forEach(d => sorgente.utenti.push(profiloDaDocumento(d)));
+  nmSnap.forEach(d => sorgente.numeri_mancanti_commesse.push({ id: d.id, ...backupPulisci(d.data()) }));
+  // Ore/richieste presenti solo negli array legacy restano nel backup.
+  unisciLegacy(mainData, sorgente);
+  sorgente.registrazioni = dedupPerId(sorgente.registrazioni);
+  sorgente.richieste = dedupPerId(sorgente.richieste);
+  sorgente.notifiche = dedupPerId(sorgente.notifiche);
+  return sorgente;
+}
+
+function aggiornaOpzioniBackup() {
+  const tipo = document.querySelector('input[name="backup-tipo"]:checked')?.value || 'completo';
+  const selDip = document.getElementById('backup-dipendente');
+  const selComm = document.getElementById('backup-commessa');
+  if (selDip) selDip.style.display = tipo === 'dipendente' ? 'block' : 'none';
+  if (selComm) selComm.style.display = tipo === 'commessa' ? 'block' : 'none';
+}
 function apriModalBackup() {
-  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso('Solo gli amministratori'); return; }
+  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso(t('mod_bk_solo_admin')); return; }
   document.getElementById('msg-backup').innerHTML = '';
+  const selDip = document.getElementById('backup-dipendente');
+  if (selDip) {
+    const utenti = [...(dati.utenti || [])]
+      .sort((a, b) => backupNomeUtente(a).localeCompare(backupNomeUtente(b), 'it'));
+    selDip.innerHTML = `<option value="">${backupEsc(t('mod_bk_scegli_dip'))}</option>` +
+      utenti.map(u => `<option value="${backupEsc(u.username)}">${backupEsc(backupNomeUtente(u))} (${backupEsc(u.username)})</option>`).join('');
+  }
+  const selComm = document.getElementById('backup-commessa');
+  if (selComm) {
+    const commesse = [...(dati.commesse || [])]
+      .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'it', { numeric: true }));
+    selComm.innerHTML = `<option value="">${backupEsc(t('mod_bk_scegli_comm'))}</option>` +
+      commesse.map(c => `<option value="${backupEsc(c.id)}">${backupEsc(c.nome || c.id)}</option>`).join('');
+  }
+  aggiornaOpzioniBackup();
   document.getElementById('modal-backup').classList.add('active');
 }
 function chiudiModalBackup() { document.getElementById('modal-backup')?.classList.remove('active'); }
-async function eseguiBackup() {
-  if (utenteCorrente?.ruolo !== 'admin') return;
-  const msg = document.getElementById('msg-backup');
-  msg.innerHTML = '<div class="info-msg">⏳ Generazione backup in corso...</div>';
 
+async function eseguiBackup() {
+  if (utenteCorrente?.ruolo !== 'admin') { mostraAvviso(t('mod_bk_solo_admin')); return; }
+  const msg = document.getElementById('msg-backup');
+  const btn = document.getElementById('btn-esegui-backup');
+  const tipo = document.querySelector('input[name="backup-tipo"]:checked')?.value || 'completo';
+  const selezione = tipo === 'dipendente'
+    ? document.getElementById('backup-dipendente')?.value
+    : tipo === 'commessa' ? document.getElementById('backup-commessa')?.value : '';
+  if (tipo === 'dipendente' && !selezione) {
+    msg.innerHTML = `<div class="error">❌ ${backupEsc(t('mod_bk_scegli_dip'))}</div>`; return;
+  }
+  if (tipo === 'commessa' && !selezione) {
+    msg.innerHTML = `<div class="error">❌ ${backupEsc(t('mod_bk_scegli_comm'))}</div>`; return;
+  }
+  if (btn) btn.disabled = true;
+  msg.innerHTML = `<div class="info-msg">⏳ ${backupEsc(t('mod_bk_generazione'))}</div>`;
   try {
     await caricaLibreriaLazy('jszip');
+    const sorgente = await leggiSorgenteBackup();
+    msg.innerHTML = `<div class="info-msg">📦 ${backupEsc(t('mod_bk_creazione'))}</div>`;
     await new Promise(r => requestAnimationFrame(r));
-    const zip = new JSZip();
-    const dataOggi = new Date().toISOString().split('T')[0];
-    const nomeCartella = `MEC-ROY_Backup_${dataOggi}`;
-    const root = zip.folder(nomeCartella);
-    const stiliComuni = `<style>body{font-family:Arial,sans-serif;padding:20px;color:#333;}table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:20px;}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;}th{background:#00695C;color:white;}h1,h2{color:#00695C;}</style>`;
-    const headHTML = (titolo) => `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${titolo}</title>${stiliComuni}</head><body>`;
-    const cartellaComm = root.folder('Commesse');
-
-    for (const commessa of dati.commesse) {
-      const registrazioni = dati.registrazioni.filter(r => r.commessa_id === commessa.id && r.tipo === 'lavoro');
-      if (registrazioni.length === 0) continue;
-      let htmlContent = headHTML(`Commessa ${commessa.nome}`);
-      htmlContent += `<h1>${commessa.nome}</h1><table><thead><tr><th>Data</th><th>Dipendente</th><th>Inizio</th><th>Fine</th><th>Ore</th><th>Descrizione</th></tr></thead><tbody>`;
-      registrazioni.forEach(r => {
-        const u = dati.utenti.find(u => u.username === r.utente_id);
-        const nome = u ? `${u.nome} ${u.cognome}` : r.utente_id;
-        const [h1, m1] = r.ora_inizio.split(':').map(Number);
-        const [h2, m2] = r.ora_fine.split(':').map(Number);
-        const ore = r.ore || (((h2 * 60 + m2) - (h1 * 60 + m1)) / 60);
-        htmlContent += `<tr><td>${r.data}</td><td>${nome}</td><td>${r.ora_inizio}</td><td>${r.ora_fine}</td><td>${ore.toFixed(2)}h</td><td>${r.descrizione || '-'}</td></tr>`;
-      });
-      htmlContent += `</tbody></table></body></html>`;
-      cartellaComm.file(`${commessa.nome.replace(/[^a-zA-Z0-9_-]/g, '_')}.html`, htmlContent);
-    }
-
-    msg.innerHTML = '<div class="info-msg">📦 Creazione ZIP in corso...</div>';
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const nomeZip = `${nomeCartella}.zip`;
+    const { zip, nomeZip } = costruisciBackupZip(tipo, selezione, sorgente, JSZip);
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
     const file = new File([blob], nomeZip, { type: 'application/zip' });
     if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: nomeCartella, text: 'Backup MEC-ROY' });
-        msg.innerHTML = '<div class="success">✅ Backup condiviso!</div>';
+        await navigator.share({ files: [file], title: nomeZip, text: 'Backup MEC-ROY' });
+        msg.innerHTML = `<div class="success">✅ ${backupEsc(t('mod_bk_condiviso'))}</div>`;
         setTimeout(chiudiModalBackup, 1500);
         return;
       } catch (error) { if (error.name === 'AbortError') { msg.innerHTML = ''; return; } }
@@ -5027,12 +5347,14 @@ async function eseguiBackup() {
     const a = document.createElement('a');
     a.href = url; a.download = nomeZip;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    msg.innerHTML = '<div class="success">✅ Backup scaricato!</div>';
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    msg.innerHTML = `<div class="success">✅ ${backupEsc(t('mod_bk_scaricato'))}</div>`;
     setTimeout(chiudiModalBackup, 1500);
   } catch (err) {
     console.error('❌ Errore backup:', err);
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = `<div class="error">❌ ${backupEsc(t('mod_bk_errore') + (err.message || err))}</div>`;
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

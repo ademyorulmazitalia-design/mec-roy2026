@@ -6,6 +6,21 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Vero backup ZIP (2026-fix16)
+
+"Scarica Backup" (solo admin) genera uno ZIP vero con quattro
+opzioni: backup completo ripristinabile (JSON per collezioni:
+utenti senza password/token, registrazioni, richieste, commesse,
+aziende, notifiche, Numeri Mancanti e metadati dati/main, più
+cartelle leggibili Dipendenti con ore per mese e Commesse divise);
+solo dipendente scelto (sua cartella con profilo senza segreti,
+ore per mese, richieste e JSON); solo commessa scelta; tutte le
+commesse divise un file per commessa. Foto profilo incluse come
+file separati quando presenti; password e token FCM mai inclusi.
+Nessun ripristino automatico: JSON strutturato e README nello ZIP
+per un futuro ripristino controllato. Cache-busting
+`?v=2026-fix16`, cache service worker `mecroy-cache-v25-fix16`.
+
 ## Esporta tabella ore (2026-fix15)
 
 Il pulsante PDF è rinominato "Esporta tabella ore": tabella con

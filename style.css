@@ -6093,3 +6093,12 @@ body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
 .dark-mode .badge-salvata{background:#1d352c;border-color:#2e6b4f;color:#b9e4c9}
 .dark-mode .reg-oggi-desc{color:#b9cdc7}
 @media (max-width:480px){.reg-oggi-stato{min-width:104px}.badge-coda-attesa{font-size:.72em}}
+
+/* Backup vero (2026-fix16) */
+.backup-modal-content{max-width:460px;width:calc(100vw - 24px)}
+.backup-intro{margin:0 0 12px;color:#666}
+.backup-opzioni{display:flex;flex-direction:column;gap:9px}
+.backup-select{width:100%;min-height:42px;border:1px solid #c8d8d3;border-radius:10px;padding:8px 10px;background:#fff;color:#173b35;font-size:16px}
+.backup-nota{margin:12px 2px 0;color:#68756f;font-size:.84em}
+.dark-mode .backup-intro,.dark-mode .backup-nota{color:#b7c8c2}
+.dark-mode .backup-select{background:#17332e;color:#eef7f4;border-color:#35564f}
