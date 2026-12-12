@@ -6,6 +6,12 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Ho stampato sopra Condividi (2026-fix30)
+
+Nel popup cartella Numeri Mancanti, per tutte le categorie, il pulsante
+"Ho stampato" è ora sopra "Condividi". Cache-busting `?v=2026-fix30`,
+cache service worker `mecroy-cache-v39-fix30`.
+
 ## Condividi e Ho stampato per tutti (2026-fix29)
 
 In Numeri Mancanti, "Condividi" e "Ho stampato" sono ora visibili e

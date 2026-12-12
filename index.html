@@ -98,10 +98,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix29" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix30" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix29" />
+    <link rel="stylesheet" href="style.css?v=2026-fix30" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -112,7 +112,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix29"></script>
+  <script defer src="lingue.js?v=2026-fix30"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -229,7 +229,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix29'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix30'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1287,15 +1287,17 @@
         <button onclick="nmScaricaTXTSoloNuovi()" class="btn-warning btn-piccolo" title="Scarica solo i numeri non ancora stampati">
           <i class="fas fa-file-alt"></i> Solo Nuovi
         </button>
-        <button onclick="nmCondividiCartella()" class="btn-info btn-piccolo">
-          <i class="fas fa-share-alt"></i> Condividi
-        </button>
       </div>
 
-      <!-- Pulsante Ho Stampato centrato e separato -->
+      <!-- Ho stampato sopra Condividi (2026-fix30) -->
       <div style="width: 100%; display: flex; justify-content: center; margin-top: 15px;">
         <button onclick="nmHoStampato()" class="btn-stampato" style="padding: 10px 30px;">
           <i class="fas fa-check-circle"></i> Ho stampato
+        </button>
+      </div>
+      <div style="width: 100%; display: flex; justify-content: center; margin-top: 10px;">
+        <button onclick="nmCondividiCartella()" class="btn-info btn-piccolo" style="width: 100%;">
+          <i class="fas fa-share-alt"></i> Condividi
         </button>
       </div>
 
@@ -1471,7 +1473,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix29"></script>
+<script defer src="script.js?v=2026-fix30"></script>
 
 </body>
 </html>
