@@ -946,7 +946,34 @@ async function entraInApp(profilo, opzioni = {}) {
   }
 }
 
-async function login() {
+// ── Password custodita dal TELEFONO, mai dall'app ──────────────────
+// Con Ricordami attivo, dopo un login riuscito chiediamo al browser/
+// sistema (Google Password Manager, portachiavi) di salvare la
+// credenziale: al rientro dopo il Logout la ricompila lui, con lo
+// sblocco del telefono. Nessuna password in localStorage.
+async function salvaCredenzialeTelefono(username, password) {
+  try {
+    if (!window.PasswordCredential || !navigator.credentials
+        || typeof navigator.credentials.store !== 'function') return;
+    const cred = new PasswordCredential({ id: username, name: username, password });
+    await navigator.credentials.store(cred);
+  } catch (e) { /* fallback silenzioso: resta l'autofill del form */ }
+}
+async function compilaCredenzialeTelefono() {
+  try {
+    if (!navigator.credentials || typeof navigator.credentials.get !== 'function') return;
+    if (localStorage.getItem('ricordami_attivo') !== 'true') return;
+    const cred = await navigator.credentials.get({ password: true, mediation: 'optional' });
+    if (cred && cred.id) {
+      document.getElementById('username').value = cred.id;
+      if (cred.password) document.getElementById('password').value = cred.password;
+      document.getElementById('ricordami').checked = true;
+    }
+  } catch (e) { /* niente credenziale salvata: resta il nome precompilato */ }
+}
+
+async function login(event) {
+  if (event) event.preventDefault();
   if (_loginInCorso) return;
   _loginInCorso = true;
 
@@ -1008,6 +1035,7 @@ async function login() {
       }
       _bioVerificato = true;
       salvaRicordami(username, ricordami || attivaImpronta);
+      if (ricordami) await salvaCredenzialeTelefono(username, password);
       await entraInApp(profiloPulito, { benvenuto: true, animazione: true, attivaImpronta });
       return;
     }
@@ -1038,6 +1066,7 @@ async function login() {
     const entraLegacyTemporaneo = async () => {
       _bioVerificato = true;
       salvaRicordami(username, ricordami || attivaImpronta);
+      if (ricordami) await salvaCredenzialeTelefono(username, password);
       await entraInApp(profilo, { benvenuto: true, animazione: true, attivaImpronta });
       setTimeout(() => alert('⚠️ ' + t('auth_errore_non_abilitato')), 800);
     };
@@ -1081,6 +1110,7 @@ async function login() {
     console.log('🔐 Account migrato a Firebase Authentication:', username);
     _bioVerificato = true;
     salvaRicordami(username, ricordami || attivaImpronta);
+    if (ricordami) await salvaCredenzialeTelefono(username, passwordAuth);
     await entraInApp(profiloPulito, { benvenuto: true, animazione: true, attivaImpronta });
   } catch (err) {
     console.error('❌ Errore login:', err);
@@ -6124,6 +6154,12 @@ function gestisciUscitaUI() {
       document.getElementById('username').value = '';
     }
     document.getElementById('password').value = '';
+    // Dopo il Logout con Ricordami: nome gia' precompilato e password
+    // ricompilata dal telefono (se salvata), pronta da toccare Entra.
+    if (localStorage.getItem('ricordami_attivo') === 'true') {
+      compilaCredenzialeTelefono();
+      setTimeout(() => { try { document.getElementById('password').focus(); } catch (e) {} }, 350);
+    }
     setTimeout(() => { if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico(); }, 300);
   } finally {
     _uscitaInCorso = false;
@@ -6131,11 +6167,9 @@ function gestisciUscitaUI() {
 }
 
 async function logout() {
-  // Con "Ricordami" attivo il Logout cancella la sessione salvata:
-  // al rientro serve la password. Molti lo toccano pensando di
-  // "chiudere" l'app: avvisiamo, così chiudono senza uscire.
-  if (localStorage.getItem('ricordami_attivo') === 'true'
-      && !confirm(t('logout_conferma_ricordami'))) return;
+  // Uscita immediata, senza prediche: chi tocca Logout vuole uscire.
+  // Con Ricordami attivo, al rientro nome utente e password (custodita
+  // dal telefono) si ritrovano gia' compilati.
   try { if (auth) await auth.signOut(); } catch (e) { console.warn('⚠️ Logout Auth:', e); }
   gestisciUscitaUI();
 }

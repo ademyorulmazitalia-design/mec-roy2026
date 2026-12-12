@@ -46,10 +46,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix2" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix3" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix2" />
+    <link rel="stylesheet" href="style.css?v=2026-fix3" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -60,7 +60,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix2"></script>
+  <script defer src="lingue.js?v=2026-fix3"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -99,12 +99,17 @@
           <p data-i18n="login_titolo">registro ore</p>
         </div>
       </div>
-      <input type="text" id="username" class="login-anim-1" data-i18n-placeholder="login_username" placeholder="Username" autocomplete="username" />
-      <input type="password" id="password" class="login-anim-2" data-i18n-placeholder="login_password" placeholder="Password" autocomplete="current-password" />
+      <!-- Vero form: cosi' il telefono (Google Password Manager /
+           portachiavi) propone "Salva password" e dopo il Logout
+           compila nome e password. La password NON viene salvata
+           dall'app: la custodisce il telefono, protetta da sblocco. -->
+      <form id="login-form" autocomplete="on" onsubmit="login(event); return false;">
+      <input type="text" id="username" name="username" class="login-anim-1" data-i18n-placeholder="login_username" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
+      <input type="password" id="password" name="password" class="login-anim-2" data-i18n-placeholder="login_password" placeholder="Password" autocomplete="current-password" />
 
       <label class="ricordami-label login-anim-3">
         <input type="checkbox" id="ricordami" />
-        <span data-i18n="login_ricordami">Ricordami su questo dispositivo</span>
+        <span data-i18n="login_ricordami">Ricordami: resta loggato su questo dispositivo</span>
       </label>
 
       <!-- ⭐ Checkbox attiva impronta (visibile solo se dispositivo compatibile) -->
@@ -113,25 +118,26 @@
         <span data-i18n="bio_attiva">👆 Attiva accesso con impronta</span>
       </label>
 
-      <button onclick="login()" class="login-anim-4"><i class="fas fa-sign-in-alt"></i> <span data-i18n="login_entra">Entra</span></button>
+      <button type="submit" class="login-anim-4"><i class="fas fa-sign-in-alt"></i> <span data-i18n="login_entra">Entra</span></button>
+      </form>
 
       <!-- ⭐ Pulsante biometrico (visibile se impronta attiva) — SOTTO Entra -->
-      <button id="btn-login-impronta" onclick="loginBiometrico()" class="btn-impronta-login btn-impronta-login-small login-anim-4" style="display:none;">
+      <button type="button" id="btn-login-impronta" onclick="loginBiometrico()" class="btn-impronta-login btn-impronta-login-small login-anim-4" style="display:none;">
         <i class="fas fa-fingerprint"></i> <span data-i18n="bio_entra_impronta">Entra con impronta</span>
       </button>
 
       <!-- ⭐ Pulsante "Usa password" (visibile dopo 3 fallimenti) -->
-      <button id="btn-usa-password" onclick="mostraFormPassword()" class="btn-usa-password login-anim-4" style="display:none;">
+      <button type="button" id="btn-usa-password" onclick="mostraFormPassword()" class="btn-usa-password login-anim-4" style="display:none;">
         <i class="fas fa-keyboard"></i> <span data-i18n="bio_usa_password">Usa password</span>
       </button>
       <div class="numeri-mancanti-login-separator">
         <span data-i18n="login_oppure">oppure</span>
       </div>
-      <button onclick="apriNumeriMancanti()" class="btn-numeri-mancanti login-anim-4">
+      <button type="button" onclick="apriNumeriMancanti()" class="btn-numeri-mancanti login-anim-4">
         <i class="fas fa-list-ol"></i> <span data-i18n="login_numeri_mancanti">NUMERI MANCANTI</span>
       </button>
 
-      <button id="btn-installa-login" onclick="installaApp()" class="btn-installa-app" style="display:none;">
+      <button type="button" id="btn-installa-login" onclick="installaApp()" class="btn-installa-app" style="display:none;">
         <i class="fas fa-download"></i> <span data-i18n="installa_app">Installa app</span>
       </button>
       <div id="installa-ios-istruzioni" class="installa-ios" style="display:none;" data-i18n="installa_ios">Per installare su iPhone: tocca Condividi, poi “Aggiungi alla schermata Home”.</div>
@@ -1315,7 +1321,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix2"></script>
+<script defer src="script.js?v=2026-fix3"></script>
 
 </body>
 </html>
