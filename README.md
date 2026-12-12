@@ -6,6 +6,13 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Login Numeri Mancanti visibile (2026-fix22)
+
+Nel login, la foto slideshow e distaccata di piu dal pulsante
+Numeri Mancanti. Il pulsante ha cornice verde spessa e scritta
+in grassetto ben visibile, anche in tema scuro. Cache-busting
+`?v=2026-fix22`, cache service worker `mecroy-cache-v31-fix22`.
+
 ## Foto azienda login (2026-fix21)
 
 Nel login, sotto i pulsanti, slideshow con 8 foto aziendali scelte

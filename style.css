@@ -6103,9 +6103,14 @@ body, .cal-tabella, .box-totale-mese, .info-totali, .giorno-totale,
 .dark-mode .backup-intro,.dark-mode .backup-nota{color:#b7c8c2}
 .dark-mode .backup-select{background:#17332e;color:#eef7f4;border-color:#35564f}
 
-/* Foto azienda login fix21: solo immagini, nessun logo/scritta */
-.login-foto-slideshow{position:relative;width:100%;height:220px;margin:14px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
+/* Foto azienda login fix22: distaccata da Numeri Mancanti */
+.login-foto-slideshow{position:relative;width:100%;height:220px;margin:24px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
 .login-foto-slideshow img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease}
 .login-foto-slideshow img.attiva{opacity:1}
-@media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:10px;border-radius:14px}}
+@media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:22px;border-radius:14px}}
 @media (prefers-reduced-motion:reduce){.login-foto-slideshow img{transition:none}}
+
+
+/* Numeri Mancanti login fix22: cornice verde e scritta ben visibile */
+#login-page .login-box button.btn-numeri-mancanti{background:linear-gradient(180deg,#ffffff 0%,#e8f7ef 100%)!important;border:3px solid #009b4d!important;color:#005f4b!important;font-weight:900!important;letter-spacing:.04em;box-shadow:0 3px 10px rgba(0,155,77,.18)}
+.dark-mode #login-page .login-box button.btn-numeri-mancanti{background:#17332b!important;border:3px solid #35c759!important;color:#c8f7d4!important;box-shadow:0 3px 10px rgba(53,199,89,.20)}

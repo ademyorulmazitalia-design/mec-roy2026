@@ -38,7 +38,7 @@
     .ricordami-label{display:flex;align-items:center;gap:8px;margin:12px 0;cursor:pointer;font-size:.9em;color:#555}
     .ricordami-label input{width:18px;height:18px;accent-color:#00695C}
     .login-box button{width:100%;padding:14px;font-size:1.1em;margin-top:10px;background:linear-gradient(180deg,#00917d 0%,#00695C 50%,#005e51 100%);color:#fff;border:1px solid #004D40;border-radius:10px;font-weight:600;cursor:pointer}
-    .login-box button.btn-numeri-mancanti{background:linear-gradient(180deg,#fff 0%,#eef4f3 100%);border:2px solid #00695C;color:#00695C;font-weight:700}
+    .login-box button.btn-numeri-mancanti{background:linear-gradient(180deg,#ffffff 0%,#e8f7ef 100%);border:3px solid #009b4d;color:#005f4b;font-weight:900;letter-spacing:.04em;box-shadow:0 3px 10px rgba(0,155,77,.18)}
     .numeri-mancanti-login-separator{display:flex;align-items:center;text-align:center;color:#999;margin:10px 0;font-size:.85em;text-transform:uppercase;letter-spacing:1px}
     .numeri-mancanti-login-separator::before,.numeri-mancanti-login-separator::after{content:'';flex:1;border-bottom:1px solid #dfe6e4}
     .numeri-mancanti-login-separator span{padding:0 12px}
@@ -59,15 +59,15 @@
     html.tema-scuro #caricamento-iniziale{color:#93d2c0}
     html.tema-scuro .login-box input[type="text"],html.tema-scuro .login-box input[type="password"]{background:#101a18;color:#e7f0ed;border-color:#2d413c;box-shadow:none}
     html.tema-scuro .login-box button{background:linear-gradient(180deg,#357f6f 0%,#2e7a69 100%);border-color:#245f52;color:#f2f8f5}
-    html.tema-scuro .login-box button.btn-numeri-mancanti,html.tema-scuro.mostra-installa #btn-installa-login,html.tema-scuro.mostra-impronta #btn-login-impronta{background:#1a2825;border-color:#2e7a69;color:#93d2c0}
+    html.tema-scuro .login-box button.btn-numeri-mancanti{background:#17332b;border:3px solid #35c759;color:#c8f7d4;font-weight:900;letter-spacing:.04em;box-shadow:0 3px 10px rgba(53,199,89,.20)}html.tema-scuro.mostra-installa #btn-installa-login,html.tema-scuro.mostra-impronta #btn-login-impronta{background:#1a2825;border-color:#2e7a69;color:#93d2c0}
     html.tema-scuro .numeri-mancanti-login-separator{color:#aebfb9}
     html.tema-scuro .numeri-mancanti-login-separator::before,html.tema-scuro .numeri-mancanti-login-separator::after{border-bottom-color:#2d413c}
     html.tema-scuro .ricordami-label{color:#aebfb9}
     html.tema-scuro.mostra-attiva-impronta #label-attiva-impronta{background:rgba(76,154,134,.16);border-color:#2e7a69;color:#aebfb9}
-.login-foto-slideshow{position:relative;width:100%;height:220px;margin:14px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
+.login-foto-slideshow{position:relative;width:100%;height:220px;margin:24px auto 2px;overflow:hidden;border-radius:16px;background:#dff3ee;box-shadow:0 8px 24px rgba(0,77,64,.16)}
     .login-foto-slideshow img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease}
     .login-foto-slideshow img.attiva{opacity:1}
-    @media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:10px;border-radius:14px}}
+    @media (max-width:768px){.login-foto-slideshow{height:190px;margin-top:22px;border-radius:14px}}
     @media (prefers-reduced-motion:reduce){.login-foto-slideshow img{transition:none}}
     @media (max-width:768px){
       body{padding:4px}
@@ -98,10 +98,10 @@
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix21" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix22" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix21" />
+    <link rel="stylesheet" href="style.css?v=2026-fix22" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -112,7 +112,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix21"></script>
+  <script defer src="lingue.js?v=2026-fix22"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -232,7 +232,7 @@
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix21'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix22'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1480,7 +1480,7 @@
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix21"></script>
+<script defer src="script.js?v=2026-fix22"></script>
 
 </body>
 </html>
