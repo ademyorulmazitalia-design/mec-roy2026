@@ -6,6 +6,19 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Refresh senza ritorno al login (2026-fix31)
+
+Corretto il ritorno alla schermata di login al refresh con Ricordami
+attivo: niente piu' `setPersistence` all'avvio/durante il ripristino
+(race col restore della sessione salvata), un evento Auth nullo
+transitorio all'avvio non cancella piu' cache e hint di sessione ma
+viene ricontrollato per qualche secondo, il login non ricompare
+durante un ripristino lento e il ritorno da Numeri Mancanti riprova
+l'ingresso se un ripristino e' gia' in corso. Logout esplicito e
+sessione davvero scaduta portano comunque al login; impronta e
+Numeri Mancanti pubblico invariati. Cache-busting `?v=2026-fix31`,
+cache service worker `mecroy-cache-v40-fix31`.
+
 ## Ho stampato sopra Condividi (2026-fix30)
 
 Nel popup cartella Numeri Mancanti, per tutte le categorie, il pulsante

@@ -5203,7 +5203,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix30',
+      creato_il: adesso.toISOString(), app: '2026-fix31',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5216,7 +5216,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix30',
+      creato_il: adesso.toISOString(), app: '2026-fix31',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5235,7 +5235,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix30',
+      creato_il: adesso.toISOString(), app: '2026-fix31',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5247,7 +5247,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix30\n` +
+    `Versione app: 2026-fix31\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7053,7 +7053,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix30';
+const APP_VERSION = '2026-fix31';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -7696,6 +7696,7 @@ function gestisciUscitaUI() {
 }
 
 async function logout() {
+  _logoutEsplicito = true;
   // Uscita immediata, senza prediche: chi tocca Logout vuole uscire.
   // Con Ricordami attivo, al rientro nome utente e password (custodita
   // dal telefono) si ritrovano gia' compilati.
@@ -7708,8 +7709,21 @@ async function logout() {
 // bloccato finché l'impronta (o la password) non viene verificata:
 // l'impronta sblocca la sessione Auth già presente, non la sostituisce.
 let _ripristinoInCorso = false;
+let _logoutEsplicito = false;       // Logout toccato dall'utente: uscita immediata
+let _authUtenteConfermato = false;  // Auth ha gia' dato un utente in questa pagina
+let _timerAuthNullo = null;         // grazia su null transitorio all'avvio (fix31)
 async function ripristinaSessioneAuth(user, tentativo = 0) {
-  if (_loginInCorso || _entrataInCorso || _ripristinoInCorso || (utenteCorrente && !_avvioDaCache)) return;
+  if (_loginInCorso || _entrataInCorso || _ripristinoInCorso) {
+    // Non perdere la richiesta (es. ritorno da Numeri Mancanti mentre
+    // un altro ripristino e' in corso): riprova appena si libera,
+    // invece di restare fermi sulla schermata di login.
+    setTimeout(() => {
+      if (auth && auth.currentUser && (!utenteCorrente || _avvioDaCache)
+          && !_nmApertoSenzaLogin) ripristinaSessioneAuth(auth.currentUser);
+    }, 700);
+    return;
+  }
+  if (utenteCorrente && !_avvioDaCache) return;
   if (_nmApertoSenzaLogin) return; // l'utente sta usando Numeri Mancanti
   _ripristinoInCorso = true;
   try {
@@ -7732,11 +7746,11 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
       throw Object.assign(new Error(t('auth_errore_profilo_mancante')),
         { code: 'mecroy/profilo-non-letto' });
     }
-    // Sessione ricordata: riafferma la persistenza LOCAL (se un
-    // vecchio login era SESSION, da ora la sessione sopravvive alla
-    // chiusura dell'app) e aggiorna username ricordato.
+    // Sessione ricordata: aggiorna solo lo username ricordato.
+    // NON richiamare setPersistence da loggati (fix31): la persistenza
+    // si imposta al login, prima del signIn; cambiarla durante il
+    // ripristino puo' far emettere un null transitorio e sloggare.
     if (localStorage.getItem('ricordami_attivo') === 'true') {
-      try { await impostaPersistenzaAuth(true); } catch (e) { /* sessione comunque valida */ }
       salvaRicordami(profilo.username, true);
     }
     const bioUser = localStorage.getItem('bio_last_user');
@@ -7789,29 +7803,68 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
 }
 
 let _authListenerAttivo = false;
+// Cambio stato Auth (fix31). Un null PRIMA che Auth abbia mai dato un
+// utente in questa pagina puo' essere transitorio al refresh (restore
+// da IndexedDB lento, PWA Android/iPhone): non deve cancellare cache,
+// hint di sessione e main provvisoria, altrimenti il refresh riporta
+// al login anche con Ricordami attivo. Si aspetta qualche secondo
+// ricontrollando auth.currentUser; solo un null confermato, un Logout
+// esplicito o la perdita di una sessione gia' confermata in pagina
+// portano alla schermata di login. Mai signOut qui.
+function gestisciCambioAuth(user) {
+  if (user) {
+    _authUtenteConfermato = true;
+    _logoutEsplicito = false;
+    if (_timerAuthNullo) { clearTimeout(_timerAuthNullo); _timerAuthNullo = null; }
+    if (_nmApertoSenzaLogin && !utenteCorrente) nmVerificaProfiloRicordato();
+    else ripristinaSessioneAuth(user);
+    return;
+  }
+  _nmProfiloVerificato = null;
+  const sessioneAttesa = !_authUtenteConfermato && !_logoutEsplicito
+    && (utenteCorrente || _avvioDaCache
+      || localStorage.getItem('ricordami_attivo') === 'true');
+  if (sessioneAttesa) {
+    if (_timerAuthNullo) return; // grazia gia' in corso
+    let controlli = 0;
+    const ricontrolla = () => {
+      _timerAuthNullo = null;
+      if (auth && auth.currentUser) { gestisciCambioAuth(auth.currentUser); return; }
+      controlli++;
+      if (controlli < 3) {
+        _timerAuthNullo = setTimeout(ricontrolla, 1200 * controlli);
+        return;
+      }
+      // Null confermato dopo la grazia: sessione davvero assente.
+      if (utenteCorrente) gestisciUscitaUI();
+      else if (!_nmApertoSenzaLogin) mostraSchermataLogin();
+      else nmAggiornaUIPermessi();
+    };
+    _timerAuthNullo = setTimeout(ricontrolla, 900);
+    return;
+  }
+  _authUtenteConfermato = false;
+  if (utenteCorrente) {
+    // Sessione assente/scaduta o Logout esplicito: via cache e dati.
+    gestisciUscitaUI();
+  } else if (!_nmApertoSenzaLogin) {
+    mostraSchermataLogin();
+  } else {
+    nmAggiornaUIPermessi();
+  }
+}
 async function inizializzaAutenticazione() {
   if (!auth) { mostraSchermataLogin(); return; }
   if (_authListenerAttivo) return;
   _authListenerAttivo = true;
-  // Se "Ricordami" è attivo, la persistenza deve essere LOCAL prima
-  // ancora di leggere la sessione salvata.
-  if (localStorage.getItem('ricordami_attivo') === 'true') {
-    try { await impostaPersistenzaAuth(true); } catch (e) { /* prosegui */ }
-  }
+  // NON chiamare setPersistence all'avvio (fix31): la persistenza di
+  // default Firebase e' LOCAL e al login la impostiamo prima del
+  // signIn (LOCAL con Ricordami/impronta, SESSION senza). Chiamarla
+  // qui, mentre Auth sta ripristinando la sessione salvata, creava
+  // una race che poteva far emettere null e riportare al login al
+  // refresh. Il listener si registra subito.
   auth.onAuthStateChanged(user => {
-    if (user) {
-      if (_nmApertoSenzaLogin && !utenteCorrente) nmVerificaProfiloRicordato();
-      else ripristinaSessioneAuth(user);
-    } else if (utenteCorrente) {
-      // Sessione assente/scaduta: via cache e dati provvisori.
-      gestisciUscitaUI();
-    } else if (!_nmApertoSenzaLogin) {
-      _nmProfiloVerificato = null;
-      mostraSchermataLogin();
-    } else {
-      _nmProfiloVerificato = null;
-      nmAggiornaUIPermessi();
-    }
+    gestisciCambioAuth(user);
     setTimeout(() => {
       if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
     }, 300);
