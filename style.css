@@ -6233,3 +6233,7 @@ html.tema-scuro #main-page .commessa-menu-box p,.dark-mode #main-page .commessa-
 #main-page header .logo-small-img{width:auto!important;height:44px!important;max-height:44px!important;object-fit:contain;background:transparent;border-radius:0;filter:drop-shadow(0 3px 7px rgba(0,0,0,.45)) drop-shadow(0 0 8px rgba(255,255,255,.30))}
 .modal-logo{object-fit:contain;background:transparent}
 @media(max-width:360px){#login-page .logo-img{width:138px!important}#main-page header .logo-small-img{height:38px!important;max-height:38px!important}}
+/* Fix59: tendine leggibili in dark mode */
+body.dark-mode .dropdown-menu,body.dark-mode .dropdown-richiesta-menu{background:#17332e!important;border-color:#2f5a52!important}
+body.dark-mode .dropdown-item,body.dark-mode .dropdown-richiesta-item{color:#f2fffb!important;background:transparent!important}
+body.dark-mode .dropdown-item i,body.dark-mode .dropdown-richiesta-item i{color:#7fe3c3!important}
