@@ -6,11 +6,15 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
-## Login ridotto del 15% (2026-fix41)
+## Sfondo foto dentro app (2026-fix42)
 
-Schermata login ridotta del 15%, piu stretta ai lati e scritta "Cablaggio impianti industriali" spostata piu in alto per non restare coperta dalla freccia indietro del telefono. Cache `mecroy-cache-v50-fix41`.
+Foto aziendali scorrevoli ogni 4 secondi dietro tutta l'app, senza quadrato bianco, misure invariate e bottoni/caselle in bianco pulito. Cache `mecroy-cache-v51-fix42`.
 
-## Nuovo login e regola ore a mezz'ore (2026-fix41)
+## Login ridotto del 15% (2026-fix42)
+
+Schermata login ridotta del 15%, piu stretta ai lati e scritta "Cablaggio impianti industriali" spostata piu in alto per non restare coperta dalla freccia indietro del telefono. Cache `mecroy-cache-v51-fix42`.
+
+## Nuovo login e regola ore a mezz'ore (2026-fix42)
 
 Login approvato da Adem: foto aziendali a tutto schermo in ordine
 mischiato, cambio ogni 4 secondi, foto pulita in alto e verde verso
@@ -28,8 +32,8 @@ di 3 minuti: da 27 minuti oltre l'orario normale conta mezz'ora
 centralizzata in `calcolaOreLavoro`/`oreRegistrazione` e vale per
 salvataggio dipendente, inserimento manuale admin, modifica,
 Recupero Ore approvato, calendario, totali, export e backup.
-Cache-busting `?v=2026-fix41`, cache service worker
-`mecroy-cache-v50-fix41`.
+Cache-busting `?v=2026-fix42`, cache service worker
+`mecroy-cache-v51-fix42`.
 
 ## Solo logo sistema Android (2026-fix39)
 

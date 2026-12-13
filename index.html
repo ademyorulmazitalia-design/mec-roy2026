@@ -139,6 +139,27 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
 #login-page .login-box button.btn-installa-app{height:38px;min-height:38px!important;margin-top:10px!important;font-size:14px!important}
 #login-page .login-footer{padding-top:30px;margin-bottom:54px;font-size:12px}
 @media (max-width:360px){#login-page .login-box{padding-left:27px!important;padding-right:27px!important}#login-page .logo-img{width:133px!important;height:97px!important;max-width:133px!important;max-height:97px!important}#login-page .azienda-nome{font-size:1.49em!important}#login-page .login-opzioni .ricordami-label>span{max-width:100px}}
+
+/* App fix42: foto aziendali scorrevoli dietro tutta l'app, misure invariate */
+body{background:#004d40!important}
+#app-foto-slideshow{position:fixed;inset:0;z-index:0;overflow:hidden;background:#004d40;pointer-events:none}
+#app-foto-slideshow img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .8s ease}
+#app-foto-slideshow img.attiva{opacity:1}
+#app-foto-slideshow::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,59,51,.30) 0%,rgba(0,95,75,.36) 42%,rgba(0,77,64,.84) 84%,#004d40 100%)}
+.container{position:relative;z-index:2;background:transparent!important;border:0!important;box-shadow:none!important}
+#main-page header{border-bottom-color:rgba(255,255,255,.38)!important}
+#main-page .azienda-small,#main-page .panel h2,#main-page .panel h3,#main-page .panel>p,#main-page .panel .subtitle,#main-page .form-group label,#main-page .text-muted,#main-page .hint{color:#fff!important;text-shadow:0 1px 8px rgba(0,59,51,.9)}
+#main-page .form-card{background:transparent!important;border:0!important;box-shadow:none!important}
+#main-page input,#main-page select,#main-page textarea{background:#fff!important;color:#173b35!important;border-color:#fff!important;box-shadow:0 4px 14px rgba(0,59,51,.22)!important}
+#main-page .tab:not(.active){background:#fff!important;color:#334155!important;border-color:#fff!important;box-shadow:0 4px 14px rgba(0,59,51,.22)!important}
+#main-page .user-badge,#main-page .btn-darkmode,#main-page .select-lingua,#main-page .dropdown-menu{background:#fff!important;color:#173b35!important}
+#main-page .nm-commessa-card,#main-page .nm-cartella,#main-page .richiesta-card,#main-page .cal-table-wrap,#main-page .dipendente-card,#main-page .commessa-card{background:#fff!important;color:#173b35!important;box-shadow:0 6px 18px rgba(0,59,51,.24)!important}
+#main-page table{background:#fff!important;color:#173b35!important}
+html.tema-scuro #app-foto-slideshow::after,.dark-mode #app-foto-slideshow::after{background:linear-gradient(180deg,rgba(0,30,26,.48) 0%,rgba(0,45,38,.54) 42%,rgba(0,35,30,.90) 84%,#00332b 100%)}
+html.tema-scuro #main-page input,html.tema-scuro #main-page select,html.tema-scuro #main-page textarea,.dark-mode #main-page input,.dark-mode #main-page select,.dark-mode #main-page textarea{background:#1e2a28!important;color:#fff!important;border-color:#35534d!important}
+html.tema-scuro #main-page .tab:not(.active),.dark-mode #main-page .tab:not(.active){background:#1e2a28!important;color:#e6f4ef!important;border-color:#35534d!important}
+html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cartella,html.tema-scuro #main-page .richiesta-card,html.tema-scuro #main-page .cal-table-wrap,html.tema-scuro #main-page table,.dark-mode #main-page .nm-commessa-card,.dark-mode #main-page .nm-cartella,.dark-mode #main-page .richiesta-card,.dark-mode #main-page .cal-table-wrap,.dark-mode #main-page table{background:#1e2a28!important;color:#fff!important}
+@media (prefers-reduced-motion:reduce){#app-foto-slideshow img{transition:none}}
 </style>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
@@ -156,10 +177,10 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix41" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix42" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix41" />
+    <link rel="stylesheet" href="style.css?v=2026-fix42" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -170,7 +191,7 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix41"></script>
+  <script defer src="lingue.js?v=2026-fix42"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -214,6 +235,7 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
   </script>
 </head>
 <body class="caricamento-js">
+<div id="app-foto-slideshow" aria-hidden="true"><img id="app-foto-a" alt="" /><img id="app-foto-b" alt="" /></div>
 <div class="container" id="app-container">
 
   <div id="caricamento-iniziale">⏳ Caricamento…</div>
@@ -288,22 +310,26 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
     var LOGIN_FOTO_SLIDE_MS = 4000;
     (function () {
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
+      var appA = document.getElementById('app-foto-a'), appB = document.getElementById('app-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix41'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix42'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
         if (!foto.length) return;
         var indice = 0, corrente = a, prossima = b;
         corrente.src = foto[0]; corrente.classList.add('attiva');
+        var appCorrente = appA, appProssima = appB;
+        if (appCorrente) { appCorrente.src = foto[0]; appCorrente.classList.add('attiva'); }
         if (foto.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         setInterval(function () {
           var login = document.getElementById('login-page');
-          if (document.hidden || !login || login.style.display === 'none') return;
+          if (document.hidden) return;
           indice = (indice + 1) % foto.length;
           prossima.onload = function(){ prossima.classList.add('attiva'); corrente.classList.remove('attiva'); var t = corrente; corrente = prossima; prossima = t; };
           prossima.src = foto[indice];
+          if (appProssima) { appProssima.onload = function(){ appProssima.classList.add('attiva'); if (appCorrente) appCorrente.classList.remove('attiva'); var at = appCorrente; appCorrente = appProssima; appProssima = at; }; appProssima.src = foto[indice]; }
         }, LOGIN_FOTO_SLIDE_MS);
       };
       document.head.appendChild(script);
@@ -1534,7 +1560,7 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix41"></script>
+<script defer src="script.js?v=2026-fix42"></script>
 
 </body>
 </html>
