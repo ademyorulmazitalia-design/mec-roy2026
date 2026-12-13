@@ -6245,3 +6245,32 @@ body.dark-mode #main-page .nm-commessa-card,body.dark-mode #main-page .nm-cartel
 body.dark-mode #main-page table{background:#142b27!important;color:#f2fffb!important}
 body.dark-mode #main-page button{color:#f2fffb}
 body.dark-mode #main-page .dropdown-btn{background:#17332e!important;color:#f2fffb!important;border-color:#2f5a52!important}
+
+/* Fix61: titolo mese bianco e tendine dark leggibili */
+#main-page #calendario-output > h4,
+#main-page .giorno-dettaglio > h4,
+#main-page #lista-registrazioni-oggi h3,
+#main-page #panel-richieste .form-card > h3 {
+  color:#fff !important;
+  text-shadow:0 1px 8px rgba(0,59,51,.9) !important;
+}
+#main-page #lista-registrazioni-oggi h3 { border-bottom-color:rgba(255,255,255,.45) !important; }
+#main-page .commessa-separatore,
+#main-page .commessa-anteprima { color:#fff !important; text-shadow:0 1px 8px rgba(0,59,51,.9); }
+/* Legenda calendario: mai tagliata/sovrapposta, righe pulite */
+#main-page .legenda-calendario-compatta {
+  background:#fff !important; color:#24443b !important;
+  line-height:1.45 !important; overflow:visible !important;
+  padding:8px 10px !important; gap:5px 10px !important; align-items:center;
+}
+#main-page .legenda-calendario-compatta > span {
+  line-height:1.35 !important; white-space:nowrap; color:#24443b !important;
+}
+body.dark-mode #main-page .legenda-calendario-compatta { background:#17332e !important; color:#e8f3ef !important; }
+body.dark-mode #main-page .legenda-calendario-compatta > span { color:#e8f3ef !important; }
+
+/* Fix61: menu GESTIONE/OPERATIVITA dark, sfondo scuro e testo bianco (specificita sopra regola bianca #main-page) */
+body.dark-mode #main-page .dropdown-menu,body.dark-mode #main-page .dropdown-richiesta-menu,html.tema-scuro #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-richiesta-menu{background:#17332e!important;color:#f2fffb!important;border:1px solid #2f5a52!important;box-shadow:0 12px 28px rgba(0,0,0,.45)!important}
+body.dark-mode #main-page .dropdown-item,body.dark-mode #main-page .dropdown-richiesta-item,html.tema-scuro #main-page .dropdown-item,html.tema-scuro #main-page .dropdown-richiesta-item{color:#f2fffb!important;background:transparent!important}
+body.dark-mode #main-page .dropdown-item i,html.tema-scuro #main-page .dropdown-item i{color:#7fe3c3!important}
+body.dark-mode #main-page .dropdown-item:hover,body.dark-mode #main-page .dropdown-item:focus,html.tema-scuro #main-page .dropdown-item:hover,html.tema-scuro #main-page .dropdown-item:focus{background:#245047!important;color:#fff!important}
