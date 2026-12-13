@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Icone installazione glossy (2026-fix49)
+
+Manifest con icone PNG glossy 192/512 incorporate, oltre all'icona
+SVG, per installazione Chrome/Android. Cache `mecroy-cache-v58-fix49`.
+
 ## Benvenuto forzato sopra foto (2026-fix48)
 
 Stile Benvenuto anche nel CSS critico inline, così non resta il verde
