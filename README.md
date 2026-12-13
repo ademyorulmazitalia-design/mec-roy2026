@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Icona apertura glossy (2026-fix46)
+
+Manifest con sola icona glossy verde, senza fallback PNG vecchio.
+Cache `mecroy-cache-v55-fix46`.
+
 ## Accesso senza scritta connessione (2026-fix45)
 
 Durante il login non compare più «Connessione in corso» sotto Numeri
