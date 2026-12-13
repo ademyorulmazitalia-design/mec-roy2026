@@ -120,7 +120,26 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
 @media (max-width:360px){#login-page .login-box{padding-left:20px!important;padding-right:20px!important}#login-page .logo-img{width:156px!important;height:114px!important;max-width:156px!important;max-height:114px!important}#login-page .azienda-nome{font-size:1.75em!important}#login-page .login-opzioni .ricordami-label>span{max-width:118px}}
 @media (max-height:700px){#login-page .login-box{padding-top:max(16px,env(safe-area-inset-top))!important}#login-page .login-header,#login-page .logo-container{margin:4px 0 16px!important}#login-page .logo-img{width:138px!important;height:100px!important;max-width:138px!important;max-height:100px!important}#login-page .azienda-nome{font-size:1.65em!important;margin-top:12px!important}#login-page .login-box input[type="text"],#login-page .login-box input[type="password"]{height:56px;min-height:56px;margin-bottom:12px!important}#login-page .login-opzioni{margin-bottom:12px}#login-page .login-box button.btn-numeri-mancanti{height:56px;min-height:56px!important;margin-top:28px!important}#login-page .login-footer{padding-top:20px}}
 @media (prefers-reduced-motion:reduce){#login-page .login-foto-slideshow img{transition:none}}
-  </style>
+  
+/* Login fix41: schermata ridotta del 15%, piu stretta ai lati, footer piu su */
+#login-page .login-box{width:min(100%,354px)!important;max-width:354px!important;padding:max(26px,env(safe-area-inset-top)) 34px max(20px,env(safe-area-inset-bottom))!important}
+#login-page .login-header,#login-page .logo-container{margin:12px 0 22px!important}
+#login-page .logo-img{width:150px!important;height:109px!important;max-width:150px!important;max-height:109px!important;border-radius:20px;padding:9px}
+#login-page .azienda-nome{font-size:1.7em!important;margin-top:17px!important}
+#login-page .login-header p{font-size:.9em}
+#login-page .login-box input[type="text"],#login-page .login-box input[type="password"]{height:54px;min-height:54px;padding:0 17px!important;margin-bottom:14px!important;border-radius:15px!important;font-size:16px!important}
+#login-page .login-opzioni{min-height:32px;margin-bottom:15px}
+#login-page .login-opzioni .ricordami-label{min-height:32px;font-size:13px!important}
+#login-page .login-opzioni .ricordami-label>span{max-width:128px}
+#login-page .login-opzioni .ricordami-label input[type="checkbox"]{width:17px!important;height:17px!important;min-height:17px!important}
+#login-page #label-attiva-impronta,#login-page #btn-login-impronta{min-width:88px;min-height:32px!important;padding:6px 14px!important;font-size:12px!important}
+#login-page #label-attiva-impronta>span::after{font-size:12px}
+#login-page .login-box button.btn-entra-login{width:162px!important;height:44px;min-height:44px!important;border-radius:14px!important;font-size:15px!important}
+#login-page .login-box button.btn-numeri-mancanti{height:54px;min-height:54px!important;margin-top:46px!important;border-width:3px!important;border-radius:14px!important;font-size:15px!important}
+#login-page .login-box button.btn-installa-app{height:38px;min-height:38px!important;margin-top:10px!important;font-size:14px!important}
+#login-page .login-footer{padding-top:30px;margin-bottom:54px;font-size:12px}
+@media (max-width:360px){#login-page .login-box{padding-left:27px!important;padding-right:27px!important}#login-page .logo-img{width:133px!important;height:97px!important;max-width:133px!important;max-height:97px!important}#login-page .azienda-nome{font-size:1.49em!important}#login-page .login-opzioni .ricordami-label>span{max-width:100px}}
+</style>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
@@ -137,10 +156,10 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix40" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix41" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix40" />
+    <link rel="stylesheet" href="style.css?v=2026-fix41" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -151,7 +170,7 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix40"></script>
+  <script defer src="lingue.js?v=2026-fix41"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -271,7 +290,7 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
       var a = document.getElementById('login-foto-a'), b = document.getElementById('login-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix40'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix41'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1515,7 +1534,7 @@ html.tema-scuro #login-page .login-box button.btn-numeri-mancanti,.dark-mode #lo
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix40"></script>
+<script defer src="script.js?v=2026-fix41"></script>
 
 </body>
 </html>
