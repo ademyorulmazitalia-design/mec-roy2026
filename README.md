@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Icona massima e apertura 2,5s (2026-fix53)
+
+Logo fino al bordo icona Home; apertura app installata con cerchio
+bianco visibile 2,5 secondi. Cache `mecroy-cache-v62-fix53`.
+
 ## Logo icona più grande (2026-fix52)
 
 Logo più grande nel cerchio bianco, Home e apertura.
