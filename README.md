@@ -6,6 +6,12 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Benvenuto su foto aziendale (2026-fix47)
+
+La schermata Benvenuto usa lo stesso sfondo foto scorrevole di login
+e app, con velo verde verso il basso; foto utente e nome restano al
+centro. Cache `mecroy-cache-v56-fix47`.
+
 ## Icona apertura glossy (2026-fix46)
 
 Manifest con sola icona glossy verde, senza fallback PNG vecchio.

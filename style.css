@@ -11,7 +11,7 @@
 /* SFONDO VERDE SCURO LUCIDO                    */
 /* ============================================ */
 body {
-  background: linear-gradient(135deg, #01815f 0%, #036b34 50%, #003B33 100%);
+  background: linear-gradient(180deg, rgba(0,59,51,.08) 0%, rgba(0,105,92,.28) 48%, rgba(0,59,51,.88) 100%);
   min-height: 100vh;
   margin: 0;
   padding: 20px;
@@ -3682,6 +3682,13 @@ body.dark-mode::before {
   align-items: center;
   opacity: 0;
   transition: opacity 0.4s ease;
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+}
+
+.welcome-overlay .foto-avatar {
+  border: 4px solid rgba(255,255,255,.92);
+  box-shadow: 0 18px 45px rgba(0,0,0,.38), 0 0 0 8px rgba(0,200,140,.18);
 }
 
 .welcome-overlay.attivo {
@@ -3708,7 +3715,7 @@ body.dark-mode::before {
   font-size: 2.2em;
   font-weight: 700;
   letter-spacing: 1px;
-  text-shadow: 0 4px 12px rgba(0,0,0,0.35);
+  text-shadow: 0 3px 14px rgba(0,0,0,.65);
   margin: 0;
   animation: welcomeFadeUp 0.7s ease-out 0.15s both;
 }
