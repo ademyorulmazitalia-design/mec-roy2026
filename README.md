@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Un solo logo apertura (2026-fix54)
+
+Rimossa splash interna: resta solo logo di sistema, icona Home grande.
+Cache `mecroy-cache-v63-fix54`.
+
 ## Icona massima e apertura 2,5s (2026-fix53)
 
 Logo fino al bordo icona Home; apertura app installata con cerchio
