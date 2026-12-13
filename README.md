@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Pulsante Installa app corretto (2026-fix50)
+
+Corretto `prompt.prompt()` nel pulsante Installa app e manifest con
+versione per evitare cache vecchia. Cache `mecroy-cache-v59-fix50`.
+
 ## Icone installazione glossy (2026-fix49)
 
 Manifest con icone PNG glossy 192/512 incorporate, oltre all'icona
