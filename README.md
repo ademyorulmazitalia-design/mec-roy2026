@@ -6,6 +6,16 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Solo logo sistema Android (2026-fix39)
+
+Adem ha confermato di togliere la splash interna quadrata: rimossi
+completamente DOM, CSS e JS splash su tutti i dispositivi. Resta solo
+il primo logo di sistema Android/Chrome in app installata; iPhone e
+browser aprono direttamente login/app. Manifest con icona quadrata
+`images/logo-512.png`, purpose `any`, nessuna icona `maskable`.
+Cache-busting `?v=2026-fix39`, cache service worker
+`mecroy-cache-v48-fix39`.
+
 ## Controllo completo e logo quadrato (2026-fix38)
 
 Audit statico completo admin/dipendente (sintassi, handler, id,
