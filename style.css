@@ -6237,3 +6237,11 @@ html.tema-scuro #main-page .commessa-menu-box p,.dark-mode #main-page .commessa-
 body.dark-mode .dropdown-menu,body.dark-mode .dropdown-richiesta-menu{background:#17332e!important;border-color:#2f5a52!important}
 body.dark-mode .dropdown-item,body.dark-mode .dropdown-richiesta-item{color:#f2fffb!important;background:transparent!important}
 body.dark-mode .dropdown-item i,body.dark-mode .dropdown-richiesta-item i{color:#7fe3c3!important}
+/* Fix60: tutti i tasti/campi leggibili in dark mode */
+body.dark-mode #main-page input,body.dark-mode #main-page select,body.dark-mode #main-page textarea{background:#17332e!important;color:#f2fffb!important;border-color:#2f5a52!important}
+body.dark-mode #main-page .tab:not(.active){background:#17332e!important;color:#d9f5ec!important;border-color:#2f5a52!important}
+body.dark-mode #main-page .user-badge,body.dark-mode #main-page .btn-darkmode,body.dark-mode #main-page .select-lingua{background:#17332e!important;color:#f2fffb!important}
+body.dark-mode #main-page .nm-commessa-card,body.dark-mode #main-page .nm-cartella,body.dark-mode #main-page .richiesta-card,body.dark-mode #main-page .cal-table-wrap,body.dark-mode #main-page .dipendente-card,body.dark-mode #main-page .commessa-card,body.dark-mode #main-page .commessa-menu-box{background:#142b27!important;color:#f2fffb!important}
+body.dark-mode #main-page table{background:#142b27!important;color:#f2fffb!important}
+body.dark-mode #main-page button{color:#f2fffb}
+body.dark-mode #main-page .dropdown-btn{background:#17332e!important;color:#f2fffb!important;border-color:#2f5a52!important}
