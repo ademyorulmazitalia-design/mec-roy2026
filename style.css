@@ -6209,3 +6209,11 @@ html.tema-scuro #main-page input,html.tema-scuro #main-page select,html.tema-scu
 html.tema-scuro #main-page .tab:not(.active),.dark-mode #main-page .tab:not(.active){background:#1e2a28!important;color:#e6f4ef!important;border-color:#35534d!important}
 html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cartella,html.tema-scuro #main-page .richiesta-card,html.tema-scuro #main-page .cal-table-wrap,html.tema-scuro #main-page table,.dark-mode #main-page .nm-commessa-card,.dark-mode #main-page .nm-cartella,.dark-mode #main-page .richiesta-card,.dark-mode #main-page .cal-table-wrap,.dark-mode #main-page table{background:#1e2a28!important;color:#fff!important}
 @media (prefers-reduced-motion:reduce){#app-foto-slideshow img{transition:none}}
+
+/* Fix43: titoli leggibili nelle schede bianche */
+#main-page .commessa-menu-box{background:#fff!important;color:#173b35!important;box-shadow:0 6px 18px rgba(0,59,51,.24)!important}
+#main-page .commessa-menu-box h3,#main-page .nm-commessa-card h3,#main-page .nm-cartella h3,#main-page .richiesta-card h3,#main-page .dipendente-card h3,#main-page .commessa-card h3{color:#005f4b!important;text-shadow:none!important}
+#main-page .commessa-menu-box p,#main-page .nm-commessa-card p,#main-page .nm-cartella p,#main-page .richiesta-card p{color:#5b6b66!important;text-shadow:none!important}
+html.tema-scuro #main-page .commessa-menu-box,.dark-mode #main-page .commessa-menu-box{background:#1e2a28!important;color:#fff!important}
+html.tema-scuro #main-page .commessa-menu-box h3,.dark-mode #main-page .commessa-menu-box h3{color:#7ee2b8!important}
+html.tema-scuro #main-page .commessa-menu-box p,.dark-mode #main-page .commessa-menu-box p{color:#c7d8d2!important}

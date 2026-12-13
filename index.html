@@ -160,6 +160,14 @@ html.tema-scuro #main-page input,html.tema-scuro #main-page select,html.tema-scu
 html.tema-scuro #main-page .tab:not(.active),.dark-mode #main-page .tab:not(.active){background:#1e2a28!important;color:#e6f4ef!important;border-color:#35534d!important}
 html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cartella,html.tema-scuro #main-page .richiesta-card,html.tema-scuro #main-page .cal-table-wrap,html.tema-scuro #main-page table,.dark-mode #main-page .nm-commessa-card,.dark-mode #main-page .nm-cartella,.dark-mode #main-page .richiesta-card,.dark-mode #main-page .cal-table-wrap,.dark-mode #main-page table{background:#1e2a28!important;color:#fff!important}
 @media (prefers-reduced-motion:reduce){#app-foto-slideshow img{transition:none}}
+
+/* Fix43: titoli leggibili nelle schede bianche */
+#main-page .commessa-menu-box{background:#fff!important;color:#173b35!important;box-shadow:0 6px 18px rgba(0,59,51,.24)!important}
+#main-page .commessa-menu-box h3,#main-page .nm-commessa-card h3,#main-page .nm-cartella h3,#main-page .richiesta-card h3,#main-page .dipendente-card h3,#main-page .commessa-card h3{color:#005f4b!important;text-shadow:none!important}
+#main-page .commessa-menu-box p,#main-page .nm-commessa-card p,#main-page .nm-cartella p,#main-page .richiesta-card p{color:#5b6b66!important;text-shadow:none!important}
+html.tema-scuro #main-page .commessa-menu-box,.dark-mode #main-page .commessa-menu-box{background:#1e2a28!important;color:#fff!important}
+html.tema-scuro #main-page .commessa-menu-box h3,.dark-mode #main-page .commessa-menu-box h3{color:#7ee2b8!important}
+html.tema-scuro #main-page .commessa-menu-box p,.dark-mode #main-page .commessa-menu-box p{color:#c7d8d2!important}
 </style>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
@@ -177,10 +185,10 @@ html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cart
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix42" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix43" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix42" />
+    <link rel="stylesheet" href="style.css?v=2026-fix43" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -191,7 +199,7 @@ html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cart
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix42"></script>
+  <script defer src="lingue.js?v=2026-fix43"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -313,7 +321,7 @@ html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cart
       var appA = document.getElementById('app-foto-a'), appB = document.getElementById('app-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix42'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix43'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1560,7 +1568,7 @@ html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cart
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix42"></script>
+<script defer src="script.js?v=2026-fix43"></script>
 
 </body>
 </html>
