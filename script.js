@@ -2610,7 +2610,7 @@ async function salvaRegistrazione() {
       document.getElementById('descrizione').value = '';
       document.getElementById('straordinario').checked = false;
     } else {
-      msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+      msg.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
     }
   } finally {
     _stoSalvandoReg = false;
@@ -2750,7 +2750,7 @@ async function inviaRichiesta() {
     aggiornaBadgeRichieste();
   } catch (err) {
     console.error('❌ Errore invio richiesta:', err);
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
 }
 
@@ -5203,7 +5203,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix37',
+      creato_il: adesso.toISOString(), app: '2026-fix38',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5216,7 +5216,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix37',
+      creato_il: adesso.toISOString(), app: '2026-fix38',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5235,7 +5235,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix37',
+      creato_il: adesso.toISOString(), app: '2026-fix38',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5247,7 +5247,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix37\n` +
+    `Versione app: 2026-fix38\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -5603,7 +5603,7 @@ async function nmSalvaNuovaCommessa() {
     setTimeout(() => { nmChiudiCreaCommessa(); nmCaricaListaCommesse(); }, 800);
   } catch (err) {
     console.error('❌ Errore:', err);
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
 }
 function nmAggiornaAzioniAdmin() {
@@ -5717,7 +5717,7 @@ async function nmCaricaNumeriCartella() {
     nmRenderNumeri(numeri);
   } catch (err) {
     console.error('❌ Errore:', err);
-    div.innerHTML = '<p class="error">Errore: ' + err.message + '</p>';
+    div.innerHTML = '<p class="error">Errore: ' + nmEscapaHtml(err.message) + '</p>';
   }
 }
 
@@ -6496,7 +6496,7 @@ async function salvaProtocolloModale() {
     msg.innerHTML = '<div class="success">✅ Protocollo aggiornato!</div>';
     setTimeout(() => { chiudiModificaProtocollo(); caricaRichiesteAdmin(); }, 800);
   } catch (err) {
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
 }
 
@@ -6775,7 +6775,7 @@ async function salvaFotoModale() {
       await utenteAggiorna(utente.username, { foto: firebase.firestore.FieldValue.delete() });
       msg.innerHTML = '<div class="success">✅ Foto rimossa!</div>';
       setTimeout(() => { chiudiModaleFoto(); caricaListaDipendenti(); }, 700);
-    } catch (err) { msg.innerHTML = '<div class="error">❌ ' + err.message + '</div>'; }
+    } catch (err) { msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(err.message) + '</div>'; }
     return;
   }
   btnSalva.disabled = true;
@@ -6795,7 +6795,7 @@ async function salvaFotoModale() {
 
       setTimeout(() => { chiudiModaleFoto(); caricaListaDipendenti(); }, 700);
     } catch (err) {
-      msg.innerHTML = '<div class="error">❌ ' + err.message + '</div>';
+      msg.innerHTML = '<div class="error">❌ ' + nmEscapaHtml(err.message) + '</div>';
       btnSalva.disabled = false; btnSalva.innerHTML = orig;
     }
   });
@@ -6924,7 +6924,7 @@ async function salvaRegistrazioneManuale() {
       caricaCalendario();
     }, 800);
   } catch (err) {
-    msg.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msg.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
 }
 
@@ -7053,7 +7053,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix37';
+const APP_VERSION = '2026-fix38';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8491,6 +8491,6 @@ async function inviaNotificaManuale() {
 
   } catch (err) {
     console.error('❌ Errore invio notifica manuale:', err);
-    msgDiv.innerHTML = '<div class="error">❌ Errore: ' + err.message + '</div>';
+    msgDiv.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
 }

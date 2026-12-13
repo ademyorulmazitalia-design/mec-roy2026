@@ -6,6 +6,19 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Controllo completo e logo quadrato (2026-fix38)
+
+Audit statico completo admin/dipendente (sintassi, handler, id,
+traduzioni, dialoghi nativi, riferimenti locali, funzioni duplicate):
+nessun handler o id mancante reale, nessuna chiave traduzione mancante,
+nessun dialogo nativo. Corretti messaggi di errore non escapati in
+innerHTML. Splash: rimossa icona maskable rotonda dal manifest, resta
+icona quadrata `any`; splash interna solo logo in quadrato bianco su
+#00695C, niente scritte, circa 3 secondi totali all'apertura fredda.
+Android puo' conservare vecchia splash nativa finche' app non viene
+disinstallata e reinstallata da Chrome. Cache-busting `?v=2026-fix38`,
+cache service worker `mecroy-cache-v47-fix38`.
+
 ## Splash circa 3 secondi (2026-fix37)
 
 Adem ha approvato circa 3 secondi totali anche con splash interna:
