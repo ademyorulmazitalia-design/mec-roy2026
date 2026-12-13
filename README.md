@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Benvenuto forzato sopra foto (2026-fix48)
+
+Stile Benvenuto anche nel CSS critico inline, così non resta il verde
+pieno se style.css è ancora in cache. Cache `mecroy-cache-v57-fix48`.
+
 ## Benvenuto su foto aziendale (2026-fix47)
 
 La schermata Benvenuto usa lo stesso sfondo foto scorrevole di login
