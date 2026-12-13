@@ -6,6 +6,12 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Accesso senza scritta connessione (2026-fix45)
+
+Durante il login non compare più «Connessione in corso» sotto Numeri
+Mancanti: il pulsante Entra mostra «Accesso…» e si disattiva fino a
+fine controllo. Cache `mecroy-cache-v54-fix45`.
+
 ## Logo glossy ovunque (2026-fix44)
 
 Logo glossy approvato da Adem nel login senza cornice e piu piccolo,
