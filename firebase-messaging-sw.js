@@ -28,13 +28,13 @@ messaging.onBackgroundMessage((payload) => {
   const titolo = payload.data?.title || 'MEC-ROY';
   const corpo = payload.data?.body || 'Ricordati di registrare le ore!';
   const base = new URL('../', self.registration.scope);
-  const icona = payload.data?.icon || new URL('images/logo-192.png', base).href;
+  const icona = payload.data?.icon || new URL('images/logo-icon.svg', base).href;
   const url = payload.data?.url || new URL('index.html', base).href;
 
   const opzioni = {
     body: corpo,
     icon: icona,
-    badge: new URL('images/logo-192.png', base).href,
+    badge: new URL('images/logo-icon.svg', base).href,
     vibrate: [500, 200, 500, 200, 500], // Vibrazione insistente
     data: { url: url },
     requireInteraction: true, // La notifica non sparisce finché non la clicchi

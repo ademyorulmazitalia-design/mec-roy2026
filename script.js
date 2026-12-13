@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix43): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix44): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -3593,7 +3593,7 @@ async function esportaPDF() {
   const sezioneMalattieHTML = costruisciSezioneMalattie(mese, anno);
   if (!content || content.trim() === '') { mostraAvviso('⚠️ Prima genera il report nel calendario'); return; }
 
-  const logoHTML = '<img src="images/logo.png" alt="MEC-ROY" class="logo-tabella-ore" width="160" height="118"><div class="nome-azienda-tabella-ore">MEC-ROY srls</div>';
+  const logoHTML = '<img src="images/logo-glossy.svg" alt="MEC-ROY" class="logo-tabella-ore" width="140" height="124"><div class="nome-azienda-tabella-ore">MEC-ROY srls</div>';
   const meseAnnoLabel = `${t('mese_' + mese).toUpperCase()} ${anno}`;
 
   const btnEsporta = document.querySelector('#panel-calendario button.btn-primary');
@@ -5236,7 +5236,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix43',
+      creato_il: adesso.toISOString(), app: '2026-fix44',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5249,7 +5249,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix43',
+      creato_il: adesso.toISOString(), app: '2026-fix44',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5268,7 +5268,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix43',
+      creato_il: adesso.toISOString(), app: '2026-fix44',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5280,7 +5280,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix43\n` +
+    `Versione app: 2026-fix44\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7088,7 +7088,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix43';
+const APP_VERSION = '2026-fix44';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -7193,7 +7193,7 @@ function ottieniMessaging() {
         mostraToastNotifica(corpo ? titolo + ': ' + corpo : titolo);
         if (typeof aggiornaBadgeNotifiche === 'function') aggiornaBadgeNotifiche();
         if ('Notification' in window && Notification.permission === 'granted' && _swMessagingReg) {
-          _swMessagingReg.showNotification(titolo, { body: corpo, icon: 'images/logo-192.png', badge: 'images/logo-192.png', data: { url: './index.html' } }).catch(() => {});
+          _swMessagingReg.showNotification(titolo, { body: corpo, icon: 'images/logo-icon.svg', badge: 'images/logo-icon.svg', data: { url: './index.html' } }).catch(() => {});
         }
       });
     }
@@ -7449,7 +7449,7 @@ async function provaNotificaLocale() {
       const regs = await navigator.serviceWorker.getRegistrations();
       reg = regs.find(r => r.active) || regs[0] || null;
     }
-    const opzioni = { body: 'Prova MEC-ROY ' + APP_VERSION, icon: 'images/logo-192.png', badge: 'images/logo-192.png', data: { url: './index.html' } };
+    const opzioni = { body: 'Prova MEC-ROY ' + APP_VERSION, icon: 'images/logo-icon.svg', badge: 'images/logo-icon.svg', data: { url: './index.html' } };
     if (reg && reg.showNotification) {
       await reg.showNotification('MEC-ROY — prova', opzioni);
     } else {

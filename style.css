@@ -6217,3 +6217,12 @@ html.tema-scuro #main-page .nm-commessa-card,html.tema-scuro #main-page .nm-cart
 html.tema-scuro #main-page .commessa-menu-box,.dark-mode #main-page .commessa-menu-box{background:#1e2a28!important;color:#fff!important}
 html.tema-scuro #main-page .commessa-menu-box h3,.dark-mode #main-page .commessa-menu-box h3{color:#7ee2b8!important}
 html.tema-scuro #main-page .commessa-menu-box p,.dark-mode #main-page .commessa-menu-box p{color:#c7d8d2!important}
+
+/* Fix44: logo glossy ovunque, login senza cornice */
+#login-page .logo-container{position:static;padding:0}
+#login-page .logo-container::before,#login-page .logo-container::after{content:none!important;display:none!important}
+#login-page .logo-img{position:static;width:150px!important;height:auto!important;max-width:52vw!important;max-height:none!important;background:transparent!important;border-radius:0!important;padding:0!important;box-shadow:none!important;filter:drop-shadow(0 5px 12px rgba(0,0,0,.5)) drop-shadow(0 0 14px rgba(255,255,255,.34))}
+#login-page .login-header p{display:block!important}
+#main-page header .logo-small-img{width:auto!important;height:44px!important;max-height:44px!important;object-fit:contain;background:transparent;border-radius:0;filter:drop-shadow(0 3px 7px rgba(0,0,0,.45)) drop-shadow(0 0 8px rgba(255,255,255,.30))}
+.modal-logo{object-fit:contain;background:transparent}
+@media(max-width:360px){#login-page .logo-img{width:138px!important}#main-page header .logo-small-img{height:38px!important;max-height:38px!important}}
