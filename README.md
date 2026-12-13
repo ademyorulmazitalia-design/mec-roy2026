@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Icona cerchio bianco (2026-fix51)
+
+Icona Home e apertura: cerchio bianco con logo glossy al centro,
+niente contorno verde. Cache `mecroy-cache-v60-fix51`.
+
 ## Pulsante Installa app corretto (2026-fix50)
 
 Corretto `prompt.prompt()` nel pulsante Installa app e manifest con
