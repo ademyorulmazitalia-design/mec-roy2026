@@ -3,19 +3,19 @@
 // Solo cache. Le notifiche sono gestite da firebase-messaging-sw.js
 // ============================================
 
-const CACHE_NAME = 'mecroy-cache-v60-fix51';
+const CACHE_NAME = 'mecroy-cache-v61-fix52';
 
 // File da mettere in cache (per funzionamento offline)
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-fix51',
-  './script.js?v=2026-fix51',
-  './lingue.js?v=2026-fix51',
+  './style.css?v=2026-fix52',
+  './script.js?v=2026-fix52',
+  './lingue.js?v=2026-fix52',
   './manifest.json',
   './images/logo-glossy.svg',
   './images/logo-icon.svg',
-  './login-foto.js?v=2026-fix51'
+  './login-foto.js?v=2026-fix52'
 ];
 
 // ============================================

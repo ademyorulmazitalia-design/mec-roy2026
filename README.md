@@ -6,6 +6,11 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Logo icona più grande (2026-fix52)
+
+Logo più grande nel cerchio bianco, Home e apertura.
+Cache `mecroy-cache-v61-fix52`.
+
 ## Icona cerchio bianco (2026-fix51)
 
 Icona Home e apertura: cerchio bianco con logo glossy al centro,
