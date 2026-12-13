@@ -572,14 +572,55 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
+// Regola ore MEC-ROY (2026-fix40): niente minuti nei totali.
+// Orario normale 08:00-12:00 e 13:00-17:00: senza flag
+// Straordinario, i minuti fuori da queste fasce non contano
+// (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
+// si contano solo mezz'ore intere, con tolleranza di 3 minuti:
+// da 27 minuti oltre l'orario normale conta gia' mezz'ora
+// (13:00-17:26 = 4 ore; 13:00-17:27 = 4,5 ore).
+function minutiOrario(valore) {
+  const parti = String(valore || '').split(':').map(Number);
+  if (!Number.isFinite(parti[0]) || !Number.isFinite(parti[1] || 0)) return null;
+  return parti[0] * 60 + (parti[1] || 0);
+}
+function arrotondaMezzOra(minuti) {
+  if (!Number.isFinite(minuti) || minuti <= 0) return 0;
+  return Math.floor((minuti + 3) / 30) / 2;
+}
+function calcolaOreLavoro(oraInizio, oraFine, straordinario) {
+  const inizio = minutiOrario(oraInizio);
+  const fine = minutiOrario(oraFine);
+  if (inizio === null || fine === null || fine <= inizio) return 0;
+  if (straordinario) return arrotondaMezzOra(fine - inizio);
+  const fasceNormali = [[8 * 60, 12 * 60], [13 * 60, 17 * 60]];
+  const minutiNormali = fasceNormali.reduce((totale, fascia) =>
+    totale + Math.max(0, Math.min(fine, fascia[1]) - Math.max(inizio, fascia[0])), 0);
+  // Lavoro interamente fuori dalle fasce normali (es. recupero
+  // serale senza flag): resta conteggiato a mezz'ore, max 8.
+  const minutiDaContare = minutiNormali > 0 ? minutiNormali : (fine - inizio);
+  return Math.min(8, arrotondaMezzOra(minutiDaContare));
+}
+function isStraordinarioRegistrazione(r) {
+  if (!r) return false;
+  if (r.straordinario === true) return true;
+  if (String(r.descrizione || '').toUpperCase().includes('STRAORDINARIO')) return true;
+  // Registrazioni vecchie: prima del fix40 il flag veniva salvato
+  // solo oltre 8 ore. Se le ore salvate superano quelle normali
+  // ma rientrano nella durata a mezz'ore, il flag era attivo.
+  if (tipoRegistrazione(r) !== 'lavoro' || !r.ora_inizio || !r.ora_fine) return false;
+  const oreSalvate = Number(r.ore);
+  if (!Number.isFinite(oreSalvate)) return false;
+  return oreSalvate > calcolaOreLavoro(r.ora_inizio, r.ora_fine, false)
+    && oreSalvate <= calcolaOreLavoro(r.ora_inizio, r.ora_fine, true) + 0.001;
+}
 function oreRegistrazione(r) {
-  if (r && typeof r.ore === 'number' && r.ore > 0) return r.ore;
-  if (r && r.ora_inizio && r.ora_fine) {
-    const a = String(r.ora_inizio).split(':').map(Number);
-    const b = String(r.ora_fine).split(':').map(Number);
-    const ore = ((b[0]*60+(b[1]||0)) - (a[0]*60+(a[1]||0))) / 60;
-    return ore > 0 ? ore : 0;
+  if (!r) return 0;
+  if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine
+      && !(r.ora_inizio === '00:00' && r.ora_fine === '00:00')) {
+    return calcolaOreLavoro(r.ora_inizio, r.ora_fine, isStraordinarioRegistrazione(r));
   }
+  if (typeof r.ore === 'number' && r.ore > 0) return r.ore;
   return 0;
 }
 // Registrazioni per il calendario: niente esclusione cieca di
@@ -2528,21 +2569,20 @@ async function salvaRegistrazione() {
     return;
   }
 
-  // Calcolo ore lavorate e straordinario
-  const [h1, m1] = ora_inizio.split(':').map(Number);
-  const [h2, m2] = ora_fine.split(':').map(Number);
-  let oreLavorate = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
-  let isStraordinario = false;
-  const maxOre = 8;
-
-  if (straordinario) {
-    isStraordinario = (oreLavorate > maxOre);
-  } else if (oreLavorate > maxOre) {
-    oreLavorate = maxOre;
+  // Calcolo ore lavorate e straordinario (regola fix40)
+  const oreNormali = calcolaOreLavoro(ora_inizio, ora_fine, false);
+  const oreLavorate = calcolaOreLavoro(ora_inizio, ora_fine, straordinario);
+  const isStraordinario = straordinario && oreLavorate > oreNormali;
+  if (oreLavorate <= 0) {
+    msg.innerHTML = '<div class="error">❌ Le ore si contano solo a mezz\'ore: servono almeno 27 minuti.</div>';
+    return;
+  }
+  const minutiTotali = minutiOrario(ora_fine) - minutiOrario(ora_inizio);
+  if (!straordinario && minutiTotali > 8 * 60) {
     msg.innerHTML = `
       <div class="success">✅ Registrazione salvata!</div>
       <div class="info-msg" style="background:#fff3cd;border-color:#ffc107;color:#856404;margin-top:10px;">
-        ⚠️ Le ore totali superavano 8h. Sono state arrotondate a 8h (straordinario non pagato).<br>
+        ⚠️ Senza flag Straordinario contano solo le ore normali, massimo 8h.<br>
         <small>Per segnare straordinario, attiva il flag "Straordinario" prima di salvare.</small>
       </div>`;
   }
@@ -2955,10 +2995,9 @@ async function approvaRichiesta(id) {
   // Prepara nuove registrazioni
   const nuoveRegs = [];
   if (richiesta.tipo === 'recupero_ore') {
-    const [h1, m1] = richiesta.ora_inizio.split(':').map(Number);
-    const [h2, m2] = richiesta.ora_fine.split(':').map(Number);
-    const oreLav = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
-    if (oreLav <= 0 || oreLav > 12) {
+    const minutiRecupero = minutiOrario(richiesta.ora_fine) - minutiOrario(richiesta.ora_inizio);
+    const oreLav = calcolaOreLavoro(richiesta.ora_inizio, richiesta.ora_fine, false);
+    if (minutiRecupero <= 0 || minutiRecupero > 12 * 60 || oreLav <= 0) {
       mostraAvviso('❌ ERRORE DATI: Orario non valido.');
       return;
     }
@@ -3390,7 +3429,7 @@ async function esportaOreMese() {
             if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
-              oreGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+              oreGiorno += oreRegistrazione(r);
             }
           });
           simbolo = oreGiorno.toFixed(2).replace('.', decSep);
@@ -3952,13 +3991,8 @@ function caricaRegistrazioniModifica() {
   registrazioni.forEach(r => {
     const commessa = dati.commesse.find(c => c.id === r.commessa_id);
     const tipoCorrente = r.tipo || 'lavoro';
-    let ore = 0;
-    if (r.ora_inizio && r.ora_fine && r.ora_inizio !== '00:00') {
-      const [h1, m1] = r.ora_inizio.split(':').map(Number);
-      const [h2, m2] = r.ora_fine.split(':').map(Number);
-      ore = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
-    }
-    const isStraordinario = r.straordinario || false;
+    const ore = oreRegistrazione(r);
+    const isStraordinario = isStraordinarioRegistrazione(r);
     html += '<tr' + (isOltre8 ? ' class="ore-straordinario"' : '') + '>';
     html += `<td><select id="mod-commessa-${r.id}" class="edit-input"><option value="">-- Nessuna --</option>${opzioniCommesse}</select></td>`;
     html += `<td><input type="time" id="mod-inizio-${r.id}" value="${r.ora_inizio || ''}" class="edit-input" /></td>`;
@@ -4017,12 +4051,19 @@ async function salvaModifica(id) {
     commessa_id: nuovaCommessa ? parseInt(nuovaCommessa) : null,
     tipo: nuovoTipo, ora_inizio: nuovaInizio, ora_fine: nuovaFine, descrizione: nuovaDesc
   };
-  if (nuovaInizio && nuovaFine && nuovaInizio !== '00:00') {
-    const [h1, m1] = nuovaInizio.split(':').map(Number);
-    const [h2, m2] = nuovaFine.split(':').map(Number);
-    datiNuovi.ore = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+  if ((nuovoTipo === 'lavoro' || nuovoTipo === 'recupero_ore')
+      && nuovaInizio && nuovaFine && nuovaInizio !== '00:00') {
+    const flagStraordinario = isStraordinarioRegistrazione(registro);
+    datiNuovi.ore = calcolaOreLavoro(nuovaInizio, nuovaFine, flagStraordinario);
+    datiNuovi.straordinario = flagStraordinario
+      && datiNuovi.ore > calcolaOreLavoro(nuovaInizio, nuovaFine, false);
+    if (datiNuovi.ore <= 0) {
+      mostraAvviso('❌ Le ore si contano solo a mezz\'ore: servono almeno 27 minuti.');
+      return;
+    }
   } else {
     datiNuovi.ore = 0;
+    datiNuovi.straordinario = false;
   }
 
   try {
@@ -4158,7 +4199,7 @@ function caricaCalendario() {
         const haPermesso = registrazioni.some(r => tipoRegistrazione(r) === 'permesso');
         const haMalattia = registrazioni.some(r => tipoRegistrazione(r) === 'malattia');
         const haRecupero = registrazioni.some(r => r.recupero === true);
-        const haStraordinario = registrazioni.some(r => r.straordinario === true);
+        const haStraordinario = registrazioni.some(r => isStraordinarioRegistrazione(r));
         const haLavoro = registrazioni.some(r => tipoRegistrazione(r) === 'lavoro');
 
         if (haFerie) { cella = 'F'; bg = '#E3F2FD'; }
@@ -4168,7 +4209,7 @@ function caricaCalendario() {
             if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
-              oreLav += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+              oreLav += oreRegistrazione(r);
             }
           });
           if (oreLav > 0) { cella = 'P/' + oreLav.toFixed(1) + 'h'; totaleOre += oreLav; }
@@ -4182,7 +4223,7 @@ function caricaCalendario() {
             if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
-              oreG += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+              oreG += oreRegistrazione(r);
             }
           });
           cella = oreG.toFixed(1) + 'h'; bg = '#fff3cd'; totaleOre += oreG;
@@ -4193,7 +4234,7 @@ function caricaCalendario() {
             if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
               const [h1, m1] = r.ora_inizio.split(':').map(Number);
               const [h2, m2] = r.ora_fine.split(':').map(Number);
-              oreG += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+              oreG += oreRegistrazione(r);
             }
           });
           if (haStraordinario) { cella = oreG.toFixed(1) + 'h ⭐'; bg = '#ffebee'; }
@@ -4217,9 +4258,7 @@ function caricaCalendario() {
               else if (richiesta.tipo === 'permesso') { cella = 'P'; bg = '#FFF3E0'; }
               else if (richiesta.tipo === 'malattia') { cella = 'M'; bg = '#FFEBEE'; }
               else if (richiesta.tipo === 'recupero_ore') {
-                const [h1, m1] = richiesta.ora_inizio.split(':').map(Number);
-                const [h2, m2] = richiesta.ora_fine.split(':').map(Number);
-                const oreRec = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+                const oreRec = calcolaOreLavoro(richiesta.ora_inizio, richiesta.ora_fine, false);
                 cella = oreRec.toFixed(1) + 'h'; bg = '#fff3cd';
               }
             }
@@ -4426,7 +4465,7 @@ function caricaCalendarioDettagliato() {
         if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
           const [h1, m1] = r.ora_inizio.split(':').map(Number);
           const [h2, m2] = r.ora_fine.split(':').map(Number);
-          totaleGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+          totaleGiorno += oreRegistrazione(r);
         }
       });
 
@@ -4442,8 +4481,8 @@ function caricaCalendarioDettagliato() {
         const commessa = dati.commesse.find(c => c.id === r.commessa_id);
         const [h1, m1] = r.ora_inizio.split(':').map(Number);
         const [h2, m2] = r.ora_fine.split(':').map(Number);
-        const ore = r.ore || (((h2 * 60 + m2) - (h1 * 60 + m1)) / 60);
-        const isStr = r.straordinario ? ' ⭐' : '';
+        const ore = oreRegistrazione(r);
+        const isStr = isStraordinarioRegistrazione(r) ? ' ⭐' : '';
         const isRec = r.recupero ? ' ⏰' : '';
         htmlDip += `<tr><td><strong>${commessa?.nome || 'N/A'}</strong></td><td>${r.ora_inizio || '-'}</td><td>${r.ora_fine || '-'}</td><td><strong>${ore.toFixed(2)}h${isStr}${isRec}</strong></td><td>${r.descrizione || '-'}</td></tr>`;
       });
@@ -4580,15 +4619,15 @@ function applicaFiltriCommessa() {
     const nome = utente ? utente.nome + ' ' + utente.cognome : username;
     let tot = 0;
     html += `<div class="gruppo-dipendente"><div class="gruppo-dipendente-header"><h4><i class="fas fa-user"></i> ${nome}</h4>`;
-    perDipendente[username].forEach(r => { tot += r.ore || 0; });
+    perDipendente[username].forEach(r => { tot += oreRegistrazione(r); });
     html += `<span class="subtotale">${tot.toFixed(2)}h</span></div>`;
     html += `<div class="table-wrapper" style="margin-top:0;border:none;"><table><thead><tr><th>Data</th><th>Commessa</th><th>Inizio</th><th>Fine</th><th>Ore</th><th>Descrizione</th></tr></thead><tbody>`;
     perDipendente[username].forEach(r => {
       const c = dati.commesse.find(c => c.id === r.commessa_id);
       const [h1, m1] = r.ora_inizio.split(':').map(Number);
       const [h2, m2] = r.ora_fine.split(':').map(Number);
-      const ore = r.ore || (((h2 * 60 + m2) - (h1 * 60 + m1)) / 60);
-      const isStr = r.straordinario ? ' ⭐' : '';
+      const ore = oreRegistrazione(r);
+      const isStr = isStraordinarioRegistrazione(r) ? ' ⭐' : '';
       const isRec = r.recupero ? ' ⏰' : '';
       html += `<tr><td>${r.data}</td><td><strong>${c?.nome || 'N/A'}</strong></td><td>${r.ora_inizio}</td><td>${r.ora_fine}</td><td><strong>${ore.toFixed(2)}h${isStr}${isRec}</strong></td><td>${r.descrizione || '-'}</td></tr>`;
     });
@@ -4773,7 +4812,7 @@ function applicaFiltriDipendente() {
       if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
         const [h1, m1] = r.ora_inizio.split(':').map(Number);
         const [h2, m2] = r.ora_fine.split(':').map(Number);
-        totGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+        totGiorno += oreRegistrazione(r);
       }
     });
     html += `<span class="subtotale-giorno">${totGiorno.toFixed(2)}h</span></div>`;
@@ -4783,8 +4822,8 @@ function applicaFiltriDipendente() {
       const c = dati.commesse.find(c => c.id === r.commessa_id);
       const [h1, m1] = r.ora_inizio.split(':').map(Number);
       const [h2, m2] = r.ora_fine.split(':').map(Number);
-      const ore = r.ore || (((h2 * 60 + m2) - (h1 * 60 + m1)) / 60);
-      const isStr = r.straordinario ? ' ⭐' : '';
+      const ore = oreRegistrazione(r);
+      const isStr = isStraordinarioRegistrazione(r) ? ' ⭐' : '';
       const isRec = r.recupero ? ' ⏰' : '';
       html += `<tr><td><strong>${c?.nome || 'N/A'}</strong></td><td>${r.ora_inizio || '-'}</td><td>${r.ora_fine || '-'}</td><td><strong>${ore.toFixed(2)}h${isStr}${isRec}</strong></td><td>${r.descrizione || '-'}</td></tr>`;
     });
@@ -4856,7 +4895,7 @@ function applicaFiltriDipendente() {
         if (tipoRegistrazione(r) === 'lavoro' && r.ora_inizio && r.ora_fine) {
           const [h1, m1] = r.ora_inizio.split(':').map(Number);
           const [h2, m2] = r.ora_fine.split(':').map(Number);
-          totGiorno += ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
+          totGiorno += oreRegistrazione(r);
         }
       });
       regTotali += registrazioni.length;
@@ -4868,8 +4907,8 @@ function applicaFiltriDipendente() {
         const c = dati.commesse.find(c => c.id === r.commessa_id);
         const [h1, m1] = r.ora_inizio.split(':').map(Number);
         const [h2, m2] = r.ora_fine.split(':').map(Number);
-        const ore = r.ore || (((h2 * 60 + m2) - (h1 * 60 + m1)) / 60);
-        const isStr = r.straordinario ? ' ⭐' : '';
+        const ore = oreRegistrazione(r);
+        const isStr = isStraordinarioRegistrazione(r) ? ' ⭐' : '';
         const isRec = r.recupero ? ' ⏰' : '';
         html += `<tr><td><strong>${c?.nome || 'N/A'}</strong></td><td>${r.ora_inizio || '-'}</td><td>${r.ora_fine || '-'}</td><td><strong>${ore.toFixed(2)}h${isStr}${isRec}</strong></td><td>${r.descrizione || '-'}</td></tr>`;
       });
@@ -5047,13 +5086,7 @@ function backupNomeUtente(u) {
   return [u.nome, u.cognome].filter(Boolean).join(' ').trim() || u.username || '';
 }
 function backupOre(r) {
-  if (Number.isFinite(Number(r && r.ore)) && Number(r.ore) > 0) return Number(r.ore);
-  const minuti = ora => {
-    const p = String(ora || '').split(':').map(Number);
-    return Number.isFinite(p[0]) && Number.isFinite(p[1]) ? p[0] * 60 + p[1] : null;
-  };
-  const a = minuti(r && r.ora_inizio), b = minuti(r && r.ora_fine);
-  return a !== null && b !== null && b > a ? (b - a) / 60 : 0;
+  return oreRegistrazione(r);
 }
 function backupOrdinaRegistrazioni(arr) {
   return [...(arr || [])].sort((a, b) =>
@@ -5203,7 +5236,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix39',
+      creato_il: adesso.toISOString(), app: '2026-fix40',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5216,7 +5249,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix39',
+      creato_il: adesso.toISOString(), app: '2026-fix40',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5235,7 +5268,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix39',
+      creato_il: adesso.toISOString(), app: '2026-fix40',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5247,7 +5280,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix39\n` +
+    `Versione app: 2026-fix40\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -6894,10 +6927,12 @@ async function salvaRegistrazioneManuale() {
   if (!commessaId) { msg.innerHTML = '<div class="error">❌ ' + t('commessa_obbligatoria') + '</div>'; return; }
   if (!descrizione) { msg.innerHTML = '<div class="error">❌ Inserisci una descrizione</div>'; return; }
 
-  const [h1, m1] = oraInizio.split(':').map(Number);
-  const [h2, m2] = oraFine.split(':').map(Number);
-  const oreLavorate = ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
-  if (oreLavorate <= 0 || oreLavorate > 24) { msg.innerHTML = '<div class="error">❌ Ore non valide</div>'; return; }
+  const minutiTotali = minutiOrario(oraFine) - minutiOrario(oraInizio);
+  const oreNormali = calcolaOreLavoro(oraInizio, oraFine, false);
+  const oreLavorate = calcolaOreLavoro(oraInizio, oraFine, straordinario);
+  const isStraordinario = straordinario && oreLavorate > oreNormali;
+  if (minutiTotali <= 0 || minutiTotali > 24 * 60) { msg.innerHTML = '<div class="error">❌ Ore non valide</div>'; return; }
+  if (oreLavorate <= 0) { msg.innerHTML = '<div class="error">❌ Le ore si contano solo a mezz\'ore: servono almeno 27 minuti.</div>'; return; }
 
   const sovrapposta = trovaSovrapposizione(username, data, oraInizio, oraFine);
   if (sovrapposta) {
@@ -6909,8 +6944,8 @@ async function salvaRegistrazioneManuale() {
     id: Date.now() * 1000 + Math.floor(Math.random() * 1000),
     utente_id: username, commessa_id: commessaId, data,
     ora_inizio: oraInizio, ora_fine: oraFine,
-    descrizione: descrizione + (straordinario ? ' (STRAORDINARIO)' : ''),
-    tipo: 'lavoro', straordinario, ore: oreLavorate, _manuale: true
+    descrizione: descrizione + (isStraordinario ? ' (STRAORDINARIO)' : ''),
+    tipo: 'lavoro', straordinario: isStraordinario, ore: oreLavorate, _manuale: true
   };
   try {
     await regAggiungi(nuova);
@@ -7053,7 +7088,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix39';
+const APP_VERSION = '2026-fix40';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8098,7 +8133,7 @@ function caricaRegistrazioniOggi() {
   righe.forEach(({ r, inCoda, clientId }) => {
     const commessa = (dati.commesse || []).find(c => String(c.id) === String(r.commessa_id));
     const nomeCommessa = commessa ? nomeCommessaDisplay(commessa) : 'N/A';
-    const isStr = r.straordinario ? ' ⭐' : '';
+    const isStr = isStraordinarioRegistrazione(r) ? ' ⭐' : '';
     const stato = inCoda
       ? '<span class="badge-coda-attesa">📴 ' + esc(t('coda_badge_attesa')) + '</span>' +
         '<button type="button" class="btn-primary btn-piccolo btn-coda-riprova" onclick="flushCodaOffline(true)">' +

@@ -6,6 +6,27 @@ richieste, dipendenti, commesse, calendario e "Numeri Mancanti"
 senza login** per decisione aziendale; tutto il resto richiede
 l'accesso.
 
+## Nuovo login e regola ore a mezz'ore (2026-fix40)
+
+Login approvato da Adem: foto aziendali a tutto schermo in ordine
+mischiato, cambio ogni 4 secondi, foto pulita in alto e verde verso
+il basso; logo piu' grande in badge bianco, campi Username/Password
+piu' grandi, Ricordami a sinistra e Impronta piccola a destra,
+Entra verde stretto e centrato, spazio prima di Numeri Mancanti
+bianco con cornice verde spessa, Installa app e scritta in fondo
+"Cablaggio impianti industriali".
+
+Regola ore: senza flag Straordinario contano solo le fasce normali
+08:00-12:00 e 13:00-17:00 (08:00-12:01 e 13:00-17:01 = 4 ore).
+Con flag Straordinario contano solo mezz'ore intere con tolleranza
+di 3 minuti: da 27 minuti oltre l'orario normale conta mezz'ora
+(13:00-17:26 = 4 ore; 13:00-17:27 = 4,5 ore). La regola e'
+centralizzata in `calcolaOreLavoro`/`oreRegistrazione` e vale per
+salvataggio dipendente, inserimento manuale admin, modifica,
+Recupero Ore approvato, calendario, totali, export e backup.
+Cache-busting `?v=2026-fix40`, cache service worker
+`mecroy-cache-v49-fix40`.
+
 ## Solo logo sistema Android (2026-fix39)
 
 Adem ha confermato di togliere la splash interna quadrata: rimossi
