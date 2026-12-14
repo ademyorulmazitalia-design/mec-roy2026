@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix71): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix72): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -5253,7 +5253,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix71',
+      creato_il: adesso.toISOString(), app: '2026-fix72',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5266,7 +5266,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix71',
+      creato_il: adesso.toISOString(), app: '2026-fix72',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5285,7 +5285,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix71',
+      creato_il: adesso.toISOString(), app: '2026-fix72',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5297,7 +5297,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix71\n` +
+    `Versione app: 2026-fix72\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7105,7 +7105,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix71';
+const APP_VERSION = '2026-fix72';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8597,16 +8597,16 @@ async function caricaModelli3D(){
   try{
     var doc=await db.collection('dati').doc('main').get();
     var nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
-    modelli=modelli.filter(function(m){return nascosti.indexOf(m.id)<0;});
+    window._modelli3dNascosti=nascosti;modelli=modelli.filter(function(m){return nascosti.indexOf(m.id)<0;});
   }catch(e){}
   var admin=utenteCorrente&&utenteCorrente.ruolo==='admin';
-  box.innerHTML=modelli.map(function(m){
+  box.innerHTML=(admin&&window._modelli3dNascosti&&window._modelli3dNascosti.length?'<button class="btn-primary" onclick="ripristinaModelli3D()">Ripristina modelli nascosti</button>':'')+modelli.map(function(m){
     return '<div style="display:flex;gap:8px;margin:8px 0"><button class="btn-primary btn-lg" style="flex:1" onclick="apriModello3D(\''+m.src+'\',\''+m.nome+'\')">'+m.nome+'</button>'+(admin?'<button class="btn-danger" onclick="cancellaModello3D(\''+m.id+'\')">Cancella</button>':'')+'</div>';
   }).join('')||'<p>Nessun modello 3D.</p>';
 }
 async function cancellaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
-  if(!confirm('Cancellare questo modello 3D dalla lista?'))return;
+  if(!await confermaInApp('Cancellare questo modello 3D dalla lista?'))return;
   try{
     var ref=db.collection('dati').doc('main');var doc=await ref.get();
     var nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
@@ -8621,4 +8621,20 @@ async function ruotaSchermo3D(){
     if(el&&el.requestFullscreen&&!document.fullscreenElement)await el.requestFullscreen();
     if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
   }catch(e){alert('Gira il telefono in orizzontale.');}
+}
+
+function confermaInApp(msg){
+  return new Promise(function(res){
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center';
+    d.innerHTML='<div style="background:#fff;color:#123;padding:20px;border-radius:14px;max-width:85%"><p>'+msg+'</p><button id="conf-no" class="btn-primary">No</button> <button id="conf-si" class="btn-danger">Sì, cancella</button></div>';
+    document.body.appendChild(d);
+    d.querySelector('#conf-no').onclick=function(){d.remove();res(false);};
+    d.querySelector('#conf-si').onclick=function(){d.remove();res(true);};
+  });
+}
+async function ripristinaModelli3D(){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
+  try{await db.collection('dati').doc('main').set({modelli3dNascosti:[]},{merge:true});}catch(e){alert('Errore: '+e.message);return;}
+  caricaModelli3D();
 }
