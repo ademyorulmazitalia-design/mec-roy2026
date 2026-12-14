@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix73): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix74): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -1836,7 +1836,7 @@ function showTab(tab) {
   if (tab === 'dipendenti') caricaListaDipendenti();
   if (tab === 'richieste') { caricaRichiesteAdmin(); aggiornaBadgeRichieste(); }
   if (tab === 'richiedi') caricaRichiesteDipendente();
-  if (tab === 'modelli3d') { caricaModelli3D(); occhioMostraPannello(); }
+  if (tab === 'modelli3d') { caricaModelli3D(); }
   occhioEvento('pagina', { tab: tab });
   if (tab === 'numeri-mancanti') {
     nmMostraSchermataCommesse();
@@ -5259,7 +5259,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix73',
+      creato_il: adesso.toISOString(), app: '2026-fix74',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5272,7 +5272,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix73',
+      creato_il: adesso.toISOString(), app: '2026-fix74',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5291,7 +5291,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix73',
+      creato_il: adesso.toISOString(), app: '2026-fix74',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5303,7 +5303,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix73\n` +
+    `Versione app: 2026-fix74\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7111,7 +7111,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix73';
+const APP_VERSION = '2026-fix74';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8598,13 +8598,14 @@ document.addEventListener('fullscreenchange',function(){
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
 
-// ── OCCHIO MEC-ROY (2026-fix73) ──────────────────────────────────
+// ── OCCHIO MEC-ROY (2026-fix74) ──────────────────────────────────
 // Registro eventi dell'app su Firestore (collezione eventi_app):
 // login ok/errore con motivo, pagine aperte, clic importanti, errori
 // JS, online/offline, ore salvate o in coda. MAI password o token:
 // i campi sensibili vengono rimossi prima dell'invio. Scrittura solo
-// da utenti autenticati (regole Firestore); lettura lato app solo
-// nel pannello admin. Gli eventi generati offline (ore in coda)
+// da utenti autenticati (regole Firestore); nessuna lettura e
+// nessun pannello dentro l'app (2026-fix74). Gli eventi generati
+// offline (ore in coda)
 // restano in localStorage e partono al ritorno della rete/login.
 const OCCHIO_CHIAVE_LOCALE = 'mecroy_occhio_locale';
 function _occhioPulisci(d) {
@@ -8664,39 +8665,12 @@ window.addEventListener('error', function (e) {
 window.addEventListener('online', function () { occhioEvento('online', {}); occhioSvuotaLocale(); });
 window.addEventListener('offline', function () { occhioEventoLocale('offline', {}); });
 
-// Pannello admin: ultimi eventi/errori, chi è online (ultimi 10
-// minuti) e chi ha registrato le ore oggi. Solo admin, nel tab 3D.
-async function occhioMostraPannello() {
-  const box = document.getElementById('occhio-box');
-  if (!box) return;
-  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.style.display = 'block';
-  box.innerHTML = '<div style="background:#fff;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px"><strong>👁 Occhio MEC-ROY</strong><p class="subtitle" style="margin:4px 0 0">Caricamento eventi...</p></div>';
-  occhioSvuotaLocale();
-  try {
-    const snap = await db.collection('eventi_app').orderBy('quando', 'desc').limit(30).get();
-    const eventi = [];
-    snap.forEach(d => eventi.push(d.data()));
-    const oggi = new Date().toISOString().slice(0, 10);
-    const registratiOggi = new Set(eventi.filter(e => e.tipo === 'ore_salvate' && e.data === oggi).map(e => e.utente));
-    (typeof dati !== 'undefined' && dati && dati.registrazioni || []).forEach(r => { if (r && r.data === oggi && r.tipo === 'lavoro') registratiOggi.add(r.utente_id); });
-    const limiteOnline = Date.now() - 10 * 60 * 1000;
-    const online = new Set(eventi.filter(e => new Date(e.quando).getTime() > limiteOnline).map(e => e.utente));
-    const errori = eventi.filter(e => e.tipo === 'errore_js' || e.tipo === 'login_errore').slice(0, 8);
-    const riga = e => '<div style="padding:5px 0;border-bottom:1px solid #e3eee6"><strong>' + nmEscapaHtml(e.tipo) + '</strong> · ' + nmEscapaHtml(e.utente || '') + ' · ' + nmEscapaHtml(String(e.quando || '').replace('T', ' ').slice(0, 16)) + (e.dettaglio && (e.dettaglio.motivo || e.dettaglio.msg) ? ' · ' + nmEscapaHtml(e.dettaglio.motivo || e.dettaglio.msg) : '') + '</div>';
-    box.innerHTML = '<div style="background:#fff;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px">'
-      + '<strong>👁 Occhio MEC-ROY</strong>'
-      + '<div style="margin-top:6px">🟢 Online (ultimi 10 min): <strong>' + (online.size ? Array.from(online).map(nmEscapaHtml).join(', ') : 'nessuno') + '</strong></div>'
-      + '<div>✅ Hanno registrato oggi: <strong>' + (registratiOggi.size ? Array.from(registratiOggi).map(nmEscapaHtml).join(', ') : 'nessuno') + '</strong></div>'
-      + (errori.length ? '<div style="margin-top:8px"><strong>⚠️ Ultimi errori</strong>' + errori.map(riga).join('') + '</div>' : '')
-      + '<div style="margin-top:8px"><strong>Ultimi eventi</strong>' + (eventi.slice(0, 10).map(riga).join('') || '<p class="subtitle">Nessun evento ancora.</p>') + '</div>'
-      + '</div>';
-  } catch (e) {
-    box.innerHTML = '<div style="background:#fff;border:2px solid #d32f2f;border-radius:14px;padding:12px;margin:0 0 12px"><strong>👁 Occhio MEC-ROY</strong><p class="subtitle" style="margin:4px 0 0">Eventi non leggibili: servono le regole Firestore aggiornate (collezione eventi_app) pubblicate in console Firebase.</p></div>';
-  }
-}
+// 2026-fix74: NESSUN pannello Occhio nell'app (richiesta di Adem).
+// L'occhio resta solo un registro eventi nascosto su Firestore
+// (collezione eventi_app): lo legge l'agente e riferisce ad Adem
+// fuori app. Qui restano solo le funzioni di registrazione eventi.
 
-// ── Commesse 3D / Schema / Modifica (2026-fix73) ─────────────────
+// ── Commesse 3D / Schema / Modifica (2026-fix74) ─────────────────
 // Cartelle per commessa: dentro ognuna 3D, Schema e Modifica.
 // Lo Schema CC1899 è diviso nelle zone reali dello schema elettrico
 // (MEC e PNT esclusi su richiesta di Adem). Le pagine sono immagini
@@ -8790,16 +8764,144 @@ function apriCommessa3D(id){
     +'<div id="commessa3d-dettaglio" style="margin-top:10px"></div>';
 }
 
-function mostraModificaCommessa(){
+// ── Modifica commessa: righe lavoro fuori preventivo (2026-fix74) ──
+// Ogni riga: descrizione del lavoro + ore impiegate. Salvate in
+// dati/main, campo modificheCommesse: { <idCommessa>: [ {id, desc,
+// ore} ] } (coperto dalle regole attuali di dati/main: lettura e
+// scrittura solo autenticati, nessuna nuova collezione).
+// - Admin: aggiunge, modifica, cancella righe e vede il TOTALE ore.
+// - Dipendenti: vedono SOLO descrizione e ore di ogni riga, in sola
+//   lettura. Niente totale, niente pulsanti di gestione.
+let _modificheCommesseCache = null;
+
+function _modificheOreValore(testo){
+  var v = parseFloat(String(testo == null ? '' : testo).replace(',', '.'));
+  if (isNaN(v) || v < 0) return null;
+  return Math.round(v * 100) / 100;
+}
+function _modificheOreTesto(ore){
+  var v = Number(ore) || 0;
+  var s = (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
+  return s.replace('.', ',');
+}
+async function _modificheCarica(){
+  if (_modificheCommesseCache) return _modificheCommesseCache;
+  var mappa = {};
+  try {
+    var doc = await db.collection('dati').doc('main').get();
+    if (doc.exists && doc.data().modificheCommesse) mappa = doc.data().modificheCommesse;
+  } catch (e) {}
+  _modificheCommesseCache = mappa;
+  return mappa;
+}
+async function _modificheSalva(commessaId, righe){
+  var mappa = Object.assign({}, _modificheCommesseCache || {});
+  mappa[commessaId] = righe;
+  await db.collection('dati').doc('main').set({ modificheCommesse: mappa }, { merge: true });
+  _modificheCommesseCache = mappa;
+}
+function _modificheRighe(){
+  if (!_commessa3dCorrente) return [];
+  var mappa = _modificheCommesseCache || {};
+  return (mappa[_commessa3dCorrente.id] || []).slice();
+}
+
+async function mostraModificaCommessa(){
+  var det=document.getElementById('commessa3d-dettaglio'); if(!det||!_commessa3dCorrente)return;
+  det.innerHTML='<h3>Modifica · '+nmEscapaHtml(_commessa3dCorrente.nome)+'</h3><p class="subtitle">Caricamento lavori...</p>';
+  await _modificheCarica();
+  renderModificaCommessa();
+}
+
+function renderModificaCommessa(){
   var det=document.getElementById('commessa3d-dettaglio'); if(!det||!_commessa3dCorrente)return;
   var admin=utenteCorrente&&utenteCorrente.ruolo==='admin';
-  det.innerHTML='<h3>Modifica · '+_commessa3dCorrente.nome+'</h3>'
-    +(admin
-      ? '<p>Da qui l\u2019admin gestisce questa commessa:</p>'
-        +(_commessa3dCorrente.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+_commessa3dCorrente.id+'\')">Cancella 3D dalla lista</button> ':'')
-        +'<label class="btn-primary" style="cursor:pointer">Carica nuovo 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
-        +'<p class="subtitle">I file 3D e gli schemi restano nella cartella dell\u2019app: il caricamento diretto dall\u2019app richiede Firebase Storage, non ancora attivo.</p>'
-      : '<p>Solo l\u2019admin può modificare questa commessa.</p>');
+  var righe=_modificheRighe();
+  var html='<h3>Modifica · '+nmEscapaHtml(_commessa3dCorrente.nome)+'</h3>'
+    +'<p class="subtitle">Lavori eseguiti fuori preventivo, con le ore impiegate.</p>';
+  // TOTALE ore: solo admin.
+  if (admin) {
+    var totale=righe.reduce(function(a,r){return a+(Number(r.ore)||0);},0);
+    html+='<div style="background:#e8f5ec;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px">Totale ore modifiche: <strong>'+_modificheOreTesto(totale)+' h</strong></div>';
+  }
+  if (!righe.length) {
+    html+='<p>Nessun lavoro registrato.</p>';
+  } else {
+    html+=righe.map(function(r){
+      var base='<div style="display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #cfe0d4;border-radius:12px;padding:10px;margin:0 0 8px">'
+        +'<span style="flex:1">'+nmEscapaHtml(r.desc||'')+'</span>'
+        +'<strong style="white-space:nowrap">'+_modificheOreTesto(r.ore)+' h</strong>';
+      if (admin) {
+        base+='<button class="btn-primary" style="margin:0;padding:6px 10px" onclick="modificaRigaModifica(\''+r.id+'\')">✏️</button>'
+          +'<button class="btn-danger" style="margin:0;padding:6px 10px" onclick="cancellaRigaModifica(\''+r.id+'\')">🗑️</button>';
+      }
+      return base+'</div>';
+    }).join('');
+  }
+  if (admin) {
+    html+='<div style="background:#fff;border:1px solid #cfe0d4;border-radius:12px;padding:10px;margin-top:10px">'
+      +'<input type="text" id="mod-nuova-desc" placeholder="Descrizione del lavoro..." style="width:100%;box-sizing:border-box;margin:0 0 8px">'
+      +'<div style="display:flex;gap:8px;align-items:center"><input type="text" id="mod-nuova-ore" inputmode="decimal" placeholder="Ore (es. 1,5)" style="flex:1;box-sizing:border-box;margin:0">'
+      +'<button class="btn-primary" style="margin:0;white-space:nowrap" onclick="aggiungiRigaModifica()">➕ Aggiungi</button></div></div>'
+      +'<div style="margin-top:14px"><p>Gestione commessa:</p>'
+      +(_commessa3dCorrente.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+_commessa3dCorrente.id+'\')">Cancella 3D dalla lista</button> ':'')
+      +'<label class="btn-primary" style="cursor:pointer">Carica nuovo 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
+      +'<p class="subtitle">I file 3D e gli schemi restano nella cartella dell\u2019app: il caricamento diretto dall\u2019app richiede Firebase Storage, non ancora attivo.</p></div>';
+  }
+  det.innerHTML=html;
+}
+
+async function aggiungiRigaModifica(){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin'||!_commessa3dCorrente)return;
+  var descEl=document.getElementById('mod-nuova-desc');
+  var oreEl=document.getElementById('mod-nuova-ore');
+  var desc=(descEl&&descEl.value||'').trim();
+  var ore=_modificheOreValore(oreEl&&oreEl.value);
+  if(!desc){ mostraAvviso('❌ Scrivi la descrizione del lavoro'); return; }
+  if(ore===null||ore<=0){ mostraAvviso('❌ Inserisci le ore (es. 1,5)'); return; }
+  var righe=_modificheRighe();
+  righe.push({ id:'m'+Date.now().toString(36), desc:desc, ore:ore });
+  try{ await _modificheSalva(_commessa3dCorrente.id, righe); }
+  catch(e){ mostraAvviso('❌ Errore salvataggio: '+e.message); return; }
+  occhioEvento('modifica_riga_aggiunta', { commessa:_commessa3dCorrente.nome, ore:ore });
+  mostraAvviso('✅ Lavoro aggiunto');
+  renderModificaCommessa();
+}
+
+function modificaRigaModifica(rigaId){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
+  var det=document.getElementById('commessa3d-dettaglio'); if(!det)return;
+  var r=_modificheRighe().filter(function(x){return x.id===rigaId;})[0]; if(!r)return;
+  det.innerHTML='<h3>Modifica riga · '+nmEscapaHtml(_commessa3dCorrente.nome)+'</h3>'
+    +'<input type="text" id="mod-edit-desc" value="'+nmEscapaHtml(r.desc||'')+'" style="width:100%;box-sizing:border-box;margin:0 0 8px">'
+    +'<input type="text" id="mod-edit-ore" inputmode="decimal" value="'+_modificheOreTesto(r.ore)+'" style="width:100%;box-sizing:border-box;margin:0 0 10px">'
+    +'<div style="display:flex;gap:8px"><button class="btn-primary" style="flex:1;margin:0" onclick="salvaRigaModifica(\''+r.id+'\')">💾 Salva</button>'
+    +'<button class="btn-danger" style="flex:1;margin:0" onclick="renderModificaCommessa()">Annulla</button></div>';
+}
+
+async function salvaRigaModifica(rigaId){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin'||!_commessa3dCorrente)return;
+  var desc=(document.getElementById('mod-edit-desc')||{}).value||'';
+  desc=desc.trim();
+  var ore=_modificheOreValore((document.getElementById('mod-edit-ore')||{}).value);
+  if(!desc){ mostraAvviso('❌ Scrivi la descrizione del lavoro'); return; }
+  if(ore===null||ore<=0){ mostraAvviso('❌ Inserisci le ore (es. 1,5)'); return; }
+  var righe=_modificheRighe().map(function(r){ return r.id===rigaId?{id:r.id,desc:desc,ore:ore}:r; });
+  try{ await _modificheSalva(_commessa3dCorrente.id, righe); }
+  catch(e){ mostraAvviso('❌ Errore salvataggio: '+e.message); return; }
+  occhioEvento('modifica_riga_modificata', { commessa:_commessa3dCorrente.nome, ore:ore });
+  mostraAvviso('✅ Riga aggiornata');
+  renderModificaCommessa();
+}
+
+async function cancellaRigaModifica(rigaId){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin'||!_commessa3dCorrente)return;
+  if(!await confermaInApp('Cancellare questa riga di lavoro?'))return;
+  var righe=_modificheRighe().filter(function(r){return r.id!==rigaId;});
+  try{ await _modificheSalva(_commessa3dCorrente.id, righe); }
+  catch(e){ mostraAvviso('❌ Errore: '+e.message); return; }
+  occhioEvento('modifica_riga_cancellata', { commessa:_commessa3dCorrente.nome });
+  renderModificaCommessa();
 }
 
 function caricaFile3D(input){
@@ -8856,7 +8958,7 @@ async function ruotaSchermo3D(){
     var el=document.getElementById('viewer3d');
     if(el&&el.requestFullscreen&&!document.fullscreenElement)await el.requestFullscreen();
     if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
-  }catch(e){/* 2026-fix73: niente alert nativo. Se il blocco orizzontale
+  }catch(e){/* 2026-fix74: niente alert nativo. Se il blocco orizzontale
     viene rifiutato (es. uscita col tasto indietro) non mostrare nulla:
     era il messaggio fastidioso segnalato da Adem. */}
 }
@@ -8871,7 +8973,7 @@ function confermaInApp(msg){
     d.querySelector('#conf-si').onclick=function(){d.remove();res(true);};
   });
 }
-// Ripristina a scelta (2026-fix73): rimette visibile UN solo modello.
+// Ripristina a scelta (2026-fix74): rimette visibile UN solo modello.
 async function ripristinaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
   try{
