@@ -6274,3 +6274,6 @@ body.dark-mode #main-page .dropdown-menu,body.dark-mode #main-page .dropdown-ric
 body.dark-mode #main-page .dropdown-item,body.dark-mode #main-page .dropdown-richiesta-item,html.tema-scuro #main-page .dropdown-item,html.tema-scuro #main-page .dropdown-richiesta-item{color:#f2fffb!important;background:transparent!important}
 body.dark-mode #main-page .dropdown-item i,html.tema-scuro #main-page .dropdown-item i{color:#7fe3c3!important}
 body.dark-mode #main-page .dropdown-item:hover,body.dark-mode #main-page .dropdown-item:focus,html.tema-scuro #main-page .dropdown-item:hover,html.tema-scuro #main-page .dropdown-item:focus{background:#245047!important;color:#fff!important}
+/* Fix62: pulsante 3D leggibile */
+#tab-modelli3d{background:#00695C!important;color:#fff!important;border-color:#00695C!important}
+body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
