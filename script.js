@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix74): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix75): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -5259,7 +5259,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix74',
+      creato_il: adesso.toISOString(), app: '2026-fix75',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5272,7 +5272,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix74',
+      creato_il: adesso.toISOString(), app: '2026-fix75',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5291,7 +5291,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix74',
+      creato_il: adesso.toISOString(), app: '2026-fix75',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5303,7 +5303,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix74\n` +
+    `Versione app: 2026-fix75\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7111,7 +7111,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix74';
+const APP_VERSION = '2026-fix75';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8598,13 +8598,13 @@ document.addEventListener('fullscreenchange',function(){
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
 
-// ── OCCHIO MEC-ROY (2026-fix74) ──────────────────────────────────
+// ── OCCHIO MEC-ROY (2026-fix75) ──────────────────────────────────
 // Registro eventi dell'app su Firestore (collezione eventi_app):
 // login ok/errore con motivo, pagine aperte, clic importanti, errori
 // JS, online/offline, ore salvate o in coda. MAI password o token:
 // i campi sensibili vengono rimossi prima dell'invio. Scrittura solo
 // da utenti autenticati (regole Firestore); nessuna lettura e
-// nessun pannello dentro l'app (2026-fix74). Gli eventi generati
+// nessun pannello dentro l'app (2026-fix75). Gli eventi generati
 // offline (ore in coda)
 // restano in localStorage e partono al ritorno della rete/login.
 const OCCHIO_CHIAVE_LOCALE = 'mecroy_occhio_locale';
@@ -8665,12 +8665,12 @@ window.addEventListener('error', function (e) {
 window.addEventListener('online', function () { occhioEvento('online', {}); occhioSvuotaLocale(); });
 window.addEventListener('offline', function () { occhioEventoLocale('offline', {}); });
 
-// 2026-fix74: NESSUN pannello Occhio nell'app (richiesta di Adem).
+// 2026-fix75: NESSUN pannello Occhio nell'app (richiesta di Adem).
 // L'occhio resta solo un registro eventi nascosto su Firestore
 // (collezione eventi_app): lo legge l'agente e riferisce ad Adem
 // fuori app. Qui restano solo le funzioni di registrazione eventi.
 
-// ── Commesse 3D / Schema / Modifica (2026-fix74) ─────────────────
+// ── Commesse 3D / Schema / Modifica (2026-fix75) ─────────────────
 // Cartelle per commessa: dentro ognuna 3D, Schema e Modifica.
 // Lo Schema CC1899 è diviso nelle zone reali dello schema elettrico
 // (MEC e PNT esclusi su richiesta di Adem). Le pagine sono immagini
@@ -8732,7 +8732,7 @@ async function caricaModelli3D(){
     html+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">'
       +'<label class="btn-primary" style="margin:0;cursor:pointer">➕ Carica 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
       +'<label class="btn-primary" style="margin:0;cursor:pointer">➕ Carica schema (PDF)<input type="file" accept=".pdf" style="display:none" onchange="caricaSchemaPdf(this)"></label>'
-      +'</div><p class="subtitle" style="margin:0 0 10px">Caricamento admin: il file scelto viene solo controllato qui. Per pubblicarlo serve spazio file dedicato (Firebase Storage non attivo): finché non è attivo, il file va caricato nella cartella dell\u2019app come prima.</p>';
+      +'</div>';
   }
   var visibili=COMMESSE_3D.filter(function(c){return nascosti.indexOf(c.id)<0;});
   html+=visibili.map(function(c){
@@ -8764,7 +8764,7 @@ function apriCommessa3D(id){
     +'<div id="commessa3d-dettaglio" style="margin-top:10px"></div>';
 }
 
-// ── Modifica commessa: righe lavoro fuori preventivo (2026-fix74) ──
+// ── Modifica commessa: righe lavoro fuori preventivo (2026-fix75) ──
 // Ogni riga: descrizione del lavoro + ore impiegate. Salvate in
 // dati/main, campo modificheCommesse: { <idCommessa>: [ {id, desc,
 // ore} ] } (coperto dalle regole attuali di dati/main: lettura e
@@ -8846,7 +8846,7 @@ function renderModificaCommessa(){
       +'<div style="margin-top:14px"><p>Gestione commessa:</p>'
       +(_commessa3dCorrente.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+_commessa3dCorrente.id+'\')">Cancella 3D dalla lista</button> ':'')
       +'<label class="btn-primary" style="cursor:pointer">Carica nuovo 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
-      +'<p class="subtitle">I file 3D e gli schemi restano nella cartella dell\u2019app: il caricamento diretto dall\u2019app richiede Firebase Storage, non ancora attivo.</p></div>';
+      +'</div>';
   }
   det.innerHTML=html;
 }
@@ -8958,7 +8958,7 @@ async function ruotaSchermo3D(){
     var el=document.getElementById('viewer3d');
     if(el&&el.requestFullscreen&&!document.fullscreenElement)await el.requestFullscreen();
     if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
-  }catch(e){/* 2026-fix74: niente alert nativo. Se il blocco orizzontale
+  }catch(e){/* 2026-fix75: niente alert nativo. Se il blocco orizzontale
     viene rifiutato (es. uscita col tasto indietro) non mostrare nulla:
     era il messaggio fastidioso segnalato da Adem. */}
 }
@@ -8973,7 +8973,7 @@ function confermaInApp(msg){
     d.querySelector('#conf-si').onclick=function(){d.remove();res(true);};
   });
 }
-// Ripristina a scelta (2026-fix74): rimette visibile UN solo modello.
+// Ripristina a scelta (2026-fix75): rimette visibile UN solo modello.
 async function ripristinaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
   try{
