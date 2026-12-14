@@ -1,0 +1,16 @@
+name: Rinomina modello CC2201
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  rinomina:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rinomina il modello
+        run: |
+          git mv modelli/cc2201-leggero.glb modelli/cc2201-pczz07.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Modello 3D CC2201"
+          git push
