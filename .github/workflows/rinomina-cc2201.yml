@@ -1,0 +1,16 @@
+name: Rinomina modello CC2201
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  rinomina:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sostituisci il modello
+        run: |
+          git mv -f modelli/cc2201-fixed.glb modelli/cc2201-pczz07.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "3D senza massa nera"
+          git push
