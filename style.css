@@ -6279,3 +6279,31 @@ body.dark-mode #main-page .dropdown-item:hover,body.dark-mode #main-page .dropdo
 body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 
 @media print{#panel-modelli3d{display:none!important}}
+
+/* ── Assistente in-app, solo admin (2026-fix78) ── */
+.assistente-box {
+  background: #fff;
+  border: 1px solid #cfe8dd;
+  border-left: 4px solid #00b96b;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.assistente-box h3 { margin: 0 0 8px; font-size: 15px; color: #00695C; }
+.assistente-sottotitolo { margin-top: 8px; font-weight: 600; font-size: 13px; color: #00695C; }
+.assistente-riga { font-size: 13px; padding: 3px 0; border-bottom: 1px solid #eef5f1; word-break: break-word; }
+.assistente-riga:last-child { border-bottom: none; }
+.assistente-ora { color: #00875a; font-variant-numeric: tabular-nums; font-size: 12px; }
+.assistente-errore { color: #b3261e; }
+.assistente-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-bottom: 1px solid #eef5f1; font-size: 14px; cursor: pointer;
+}
+.assistente-switch:last-child { border-bottom: none; }
+.assistente-switch input[type="checkbox"] { width: 22px; height: 22px; flex: 0 0 auto; accent-color: #00b96b; }
+.assistente-domanda-riga { display: flex; gap: 8px; }
+.assistente-domanda-riga input { flex: 1; min-width: 0; }
+.assistente-risposta { margin-top: 10px; font-size: 14px; }
+.dark-mode .assistente-box { background: #12352c; border-color: #1e4d3f; }
+.dark-mode .assistente-box h3, .dark-mode .assistente-sottotitolo { color: #7fe3b1; }
+.dark-mode .assistente-riga, .dark-mode .assistente-switch { border-bottom-color: #1e4d3f; }

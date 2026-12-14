@@ -711,6 +711,9 @@ async function caricaDatiInterna() {
         { code: 'mecroy/dati-main-mancante' });
     }
     const mainData = mainSnap.data() || {};
+    if (mainData.assistenteImpostazioni) {
+      assistenteImpostazioni = Object.assign({}, ASSISTENTE_IMPOSTAZIONI_DEFAULT, mainData.assistenteImpostazioni);
+    }
     const nuoviDati = {
       aziende: mainData.aziende || [{ id: 1, nome: 'MEC-ROY srls' }],
       commesse: mainData.commesse || [],
@@ -799,6 +802,9 @@ function attivaAscoltoRealtime() {
   _unsubscribeSnapshot = _dbFirestore().collection('dati').doc('main').onSnapshot(snap => {
     if (!snap.exists || _stoSalvando) return;
     const remoto = snap.data();
+    if (remoto.assistenteImpostazioni) {
+      assistenteImpostazioni = Object.assign({}, ASSISTENTE_IMPOSTAZIONI_DEFAULT, remoto.assistenteImpostazioni);
+    }
     const prima = {
       aziende: dati.aziende, commesse: dati.commesse,
       registrazioni: dati.registrazioni, richieste: dati.richieste,
@@ -1639,6 +1645,8 @@ function ripristinaTabPerRuolo(utente) {
     .forEach(el => { el.style.display = 'inline-block'; });
   set('tab-calendario', 'inline-block');
   set('tab-numeri-mancanti', 'inline-block');
+  // Assistente in-app: SOLO admin, i dipendenti non lo vedono mai.
+  set('tab-assistente', isAdmin ? 'inline-block' : 'none');
 }
 
 // Estrae la logica di configurazione UI (usata anche dal login biometrico)
@@ -1812,6 +1820,10 @@ function inizializzaAppPerUtente(utente) {
 // ============================================
 function showTab(tab) {
   if (utenteCorrente) ripristinaTabPerRuolo(utenteCorrente);
+  // L'Assistente è solo admin: un dipendente non può aprirlo in nessun modo.
+  if (tab === 'assistente' && (!utenteCorrente || utenteCorrente.ruolo !== 'admin')) {
+    tab = (utenteCorrente && utenteCorrente.ruolo === 'admin') ? 'calendario' : 'registra';
+  }
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.dropdown-btn').forEach(b => b.classList.remove('active'));
@@ -1837,6 +1849,7 @@ function showTab(tab) {
   if (tab === 'richieste') { caricaRichiesteAdmin(); aggiornaBadgeRichieste(); }
   if (tab === 'richiedi') caricaRichiesteDipendente();
   if (tab === 'modelli3d') { caricaModelli3D(); }
+  if (tab === 'assistente') { apriAssistente(); }
   occhioEvento('pagina', { tab: tab });
   if (tab === 'numeri-mancanti') {
     nmMostraSchermataCommesse();
@@ -2747,6 +2760,7 @@ async function inviaRichiesta() {
         throw err;
       }
       upsertPerId(dati.richieste, richiesta);
+      occhioEvento('richiesta_creata', { tipo_richiesta: tipo, data: data });
       await inviaTriggerRichiesta(richiesta);
 
       msg.innerHTML = '<div class="success">✅ Richiesta di recupero ore inviata! Attendi l\'approvazione.</div>';
@@ -2804,6 +2818,7 @@ async function inviaRichiesta() {
 
     await richAggiungi(richiesta);
     upsertPerId(dati.richieste, richiesta);
+    occhioEvento('richiesta_creata', { tipo_richiesta: tipo, data: data_inizio });
     await inviaTriggerRichiesta(richiesta);
 
     msg.innerHTML = '<div class="success">✅ Richiesta inviata! Attendi la risposta.</div>';
@@ -5675,6 +5690,7 @@ function nmApriCommessa(idCommessa) {
   nmAggiornaConteggiCartelle();
   nmMostraSchermataCartelle();
   nmPushHistory('cartelle');
+  occhioEvento('nm_apri_commessa', { commessa: idCommessa });
 }
 
 async function nmAggiornaConteggiCartelle() {
@@ -5718,6 +5734,7 @@ function nmTornaAlleCommesse() {
 async function nmApriCartella(tipo) {
   if (!nmCommessaCorrente) return;
   nmCartellaCorrente = tipo;
+  occhioEvento('nm_apri_cartella', { commessa: nmCommessaCorrente, cartella: tipo });
   nmPushHistory('popup');
   document.getElementById('nm-popup-titolo').textContent = NM_CARTELLE_LABEL[tipo];
   const inputSingolo = document.getElementById('nm-input-singolo');
@@ -5972,6 +5989,7 @@ async function nmHoStampato() {
       commessa.data_modifica = new Date().toISOString();
       transaction.set(docRef, commessa);
     });
+    occhioEvento('nm_ho_stampato', { commessa: nmCommessaCorrente, cartella: nmCartellaCorrente });
     await nmCaricaNumeriCartella(); mostraAvviso('✅ Numeri segnati come stampati');
   } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
@@ -5993,6 +6011,7 @@ async function nmHoStampatoTutto() {
       commessa.data_modifica = new Date().toISOString();
       transaction.set(docRef, commessa);
     });
+    occhioEvento('nm_ho_stampato_tutto', { commessa: nmCommessaCorrente, totale: totale });
     await nmAggiornaConteggiCartelle(); mostraAvviso('✅ Tutti i numeri segnati come stampati');
   } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
@@ -6063,6 +6082,7 @@ async function nmCondividiCartella() {
       }
     }
     const nomeFile = `${commessa.codice}_${NM_CARTELLE_LABEL[nmCartellaCorrente]}`.replace(/\s+/g, '_') + '.pdf';
+    occhioEvento('nm_condividi', { commessa: nmCommessaCorrente, cosa: 'cartella ' + String(nmCartellaCorrente || '').toUpperCase() });
     await scaricaOCondividiPDF(pdf, nomeFile);
   } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
@@ -6139,6 +6159,7 @@ async function nmCondividiTuttaCommessa() {
       }
       y = yInizio + righeBil * lineHeight + 8;
     }
+    occhioEvento('nm_condividi', { commessa: nmCommessaCorrente, cosa: 'tutta la commessa' });
     await scaricaOCondividiPDF(pdf, `${commessa.codice}_Numeri_Mancanti.pdf`);
   } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
@@ -6276,6 +6297,7 @@ async function nmScaricaTXTPhoenix() {
     a.href = url; a.download = nomeFile;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    occhioEvento('nm_scarica_txt', { commessa: nmCommessaCorrente, cartella: nmCartellaCorrente });
   } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
@@ -6320,6 +6342,7 @@ async function nmScaricaTXTSoloNuovi() {
     a.href = url; a.download = nomeFile;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    occhioEvento('nm_scarica_txt_nuovi', { commessa: nmCommessaCorrente, cartella: nmCartellaCorrente });
   } catch (err) { mostraAvviso('❌ Errore: ' + err.message); }
 }
 
@@ -7111,7 +7134,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix77';
+const APP_VERSION = '2026-fix78';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8608,16 +8631,49 @@ function schermoIntero3D(){
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
 
-// ── OCCHIO MEC-ROY (2026-fix76) ──────────────────────────────────
+// ── OCCHIO MEC-ROY (2026-fix78) ──────────────────────────────────
 // Registro eventi dell'app su Firestore (collezione eventi_app):
 // login ok/errore con motivo, pagine aperte, clic importanti, errori
 // JS, online/offline, ore salvate o in coda. MAI password o token:
 // i campi sensibili vengono rimossi prima dell'invio. Scrittura solo
-// da utenti autenticati (regole Firestore); nessuna lettura e
-// nessun pannello dentro l'app (2026-fix76). Gli eventi generati
-// offline (ore in coda)
+// da utenti autenticati (regole Firestore). Dal fix78 il registro si
+// legge dentro l'app dal pannello Assistente, visibile SOLO
+// all'admin; le impostazioni dell'occhio (on/off e categorie) sono
+// in dati/main e hanno effetto reale sulla scrittura. Gli eventi
+// generati offline (ore in coda)
 // restano in localStorage e partono al ritorno della rete/login.
 const OCCHIO_CHIAVE_LOCALE = 'mecroy_occhio_locale';
+// Impostazioni dell'assistente/occhio, gestite SOLO dall'admin dal
+// pannello Assistente e salvate in dati/main (assistenteImpostazioni).
+// Hanno effetto reale: se l'occhio è spento o una categoria è spenta,
+// gli eventi di quella categoria NON vengono scritti su Firestore.
+const ASSISTENTE_IMPOSTAZIONI_DEFAULT = { occhioAttivo: true, pagine: true, clic: true, errori: true };
+let assistenteImpostazioni = Object.assign({}, ASSISTENTE_IMPOSTAZIONI_DEFAULT);
+// Traccia in memoria della sessione corrente (per il pannello
+// Assistente dell'admin): aggiornata al momento, senza attese.
+let _assistenteSessione = [];
+let _assistenteUltimoErrore = null;
+let _assistenteTabCorrente = '';
+function _occhioCategoria(tipo) {
+  if (tipo === 'pagina') return 'pagine';
+  if (tipo === 'errore_js' || tipo === 'login_errore') return 'errori';
+  return 'clic';
+}
+function _occhioAbilitato(tipo) {
+  const s = assistenteImpostazioni || ASSISTENTE_IMPOSTAZIONI_DEFAULT;
+  if (s.occhioAttivo === false) return false;
+  return s[_occhioCategoria(tipo)] !== false;
+}
+function _assistenteTraccia(tipo, det) {
+  try {
+    if (tipo === 'pagina') _assistenteTabCorrente = (det && det.tab) || '';
+    if (tipo === 'errore_js') _assistenteUltimoErrore = { quando: new Date(), msg: (det && det.msg) || 'errore' };
+    if (tipo === 'login_errore') _assistenteUltimoErrore = { quando: new Date(), msg: 'Login fallito: ' + ((det && det.motivo) || 'errore') };
+    _assistenteSessione.push({ quando: new Date(), tipo: tipo, det: det || {} });
+    if (_assistenteSessione.length > 30) _assistenteSessione = _assistenteSessione.slice(-30);
+    if (typeof _assistenteAggiornaSessioneUI === 'function') _assistenteAggiornaSessioneUI();
+  } catch (e) {}
+}
 function _occhioPulisci(d) {
   const out = {};
   Object.keys(d || {}).forEach(k => {
@@ -8630,6 +8686,7 @@ function _occhioPulisci(d) {
 }
 function _occhioInvia(tipo, dettaglio, utenteNome) {
   try {
+    if (!_occhioAbilitato(tipo)) return;
     if (typeof db === 'undefined' || typeof auth === 'undefined' || !auth || !auth.currentUser) return;
     const det = _occhioPulisci(dettaglio);
     const ev = {
@@ -8651,6 +8708,7 @@ function occhioEvento(tipo, dettaglio) {
   const det = Object.assign({}, dettaglio || {});
   const utenteNome = det._utente || undefined;
   delete det._utente;
+  _assistenteTraccia(tipo, det);
   _occhioInvia(tipo, det, utenteNome);
 }
 function occhioEventoLocale(tipo, dettaglio) {
@@ -8675,10 +8733,191 @@ window.addEventListener('error', function (e) {
 window.addEventListener('online', function () { occhioEvento('online', {}); occhioSvuotaLocale(); });
 window.addEventListener('offline', function () { occhioEventoLocale('offline', {}); });
 
-// 2026-fix76: NESSUN pannello Occhio nell'app (richiesta di Adem).
-// L'occhio resta solo un registro eventi nascosto su Firestore
-// (collezione eventi_app): lo legge l'agente e riferisce ad Adem
-// fuori app. Qui restano solo le funzioni di registrazione eventi.
+// ── ASSISTENTE IN-APP (2026-fix78) ──────────────────────────────
+// Voluto da Adem: l'assistente sta DENTRO l'app, vede sul momento
+// pagine/tocchi/errori e viene gestito da lui. Visibile SOLO
+// all'admin: i dipendenti non vedono né pulsante né pannello.
+// Le risposte sono locali e istantanee (nessuna AI esterna, nessun
+// costo): coprono errori, online e registrazioni di oggi; per il
+// resto Kadi risponde su WhatsApp leggendo lo stesso registro.
+let _assistenteEventi = [];
+let _assistenteUnsubEventi = null;
+const ASSISTENTE_TAB_NOMI = { registra: 'Registra Ore', richiedi: 'Richiedi', calendario: 'Calendario', modelli3d: '3D', 'numeri-mancanti': 'Numeri Mancanti', dipendenti: 'Dipendenti', commesse: 'Commesse', modifica: 'Modifica Ore', richieste: 'Richieste', assistente: 'Assistente' };
+function _assistenteEsc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function _assistenteOra(quando) {
+  const d = (quando instanceof Date) ? quando : new Date(quando || '');
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function _assistenteDescrivi(tipo, det) {
+  det = det || {};
+  switch (tipo) {
+    case 'login_ok': return 'Accesso riuscito';
+    case 'login_errore': return '⚠️ Accesso fallito' + (det.motivo ? ' (' + det.motivo + ')' : '');
+    case 'pagina': return 'Ha aperto ' + (ASSISTENTE_TAB_NOMI[det.tab] || det.tab || 'una pagina');
+    case 'ore_salvate': return 'Ha salvato le ore' + (det.data ? ' del ' + det.data : '') + (det.inizio ? ' (' + det.inizio + '–' + det.fine + ')' : '');
+    case 'ore_in_coda': return 'Ha messo ore in coda (offline)';
+    case 'errore_js': return '⚠️ Errore: ' + (det.msg || 'errore');
+    case 'online': return 'È tornato online';
+    case 'offline': return 'È andato offline';
+    case 'click_3d': return 'Ha aperto il 3D' + (det.modello ? ' ' + det.modello : '');
+    case 'apri_commessa3d': return 'Ha aperto la commessa ' + (det.commessa || '');
+    case 'apri_schema': return 'Ha aperto lo Schema' + (det.commessa ? ' di ' + det.commessa : '');
+    case 'apri_zona_schema': return 'Ha aperto la zona schema ' + (det.zona || '');
+    case 'modifica_riga_aggiunta': return 'Ha aggiunto una riga Modifiche' + (det.commessa ? ' su ' + det.commessa : '') + (det.ore ? ' (' + det.ore + ' ore)' : '');
+    case 'modifica_riga_modificata': return 'Ha modificato una riga Modifiche' + (det.commessa ? ' su ' + det.commessa : '');
+    case 'modifica_riga_cancellata': return 'Ha cancellato una riga Modifiche' + (det.commessa ? ' su ' + det.commessa : '');
+    case 'cartella_commessa_cancellata': return 'Ha cancellato la cartella ' + (det.commessa || '');
+    case 'cartella_commessa_ripristinata': return 'Ha ripristinato la cartella ' + (det.commessa || '');
+    case 'carica_3d_tentativo': return 'Ha provato a caricare un 3D' + (det.file ? ' (' + det.file + ')' : '');
+    case 'carica_schema_tentativo': return 'Ha provato a caricare uno schema' + (det.file ? ' (' + det.file + ')' : '');
+    case 'ripristina_3d': return 'Ha ripristinato un modello 3D';
+    case 'nm_apri_commessa': return 'Numeri Mancanti: aperta la commessa ' + (det.commessa || '');
+    case 'nm_apri_cartella': return 'Numeri Mancanti: aperta la cartella ' + String(det.cartella || '').toUpperCase() + (det.commessa ? ' (' + det.commessa + ')' : '');
+    case 'nm_ho_stampato': return 'Numeri Mancanti: segnato STAMPATO' + (det.cartella ? ' cartella ' + String(det.cartella).toUpperCase() : '') + (det.commessa ? ' (' + det.commessa + ')' : '');
+    case 'nm_ho_stampato_tutto': return 'Numeri Mancanti: segnato STAMPATO tutto' + (det.commessa ? ' (' + det.commessa + ')' : '');
+    case 'nm_condividi': return 'Numeri Mancanti: condiviso ' + (det.cosa || 'cartella') + (det.commessa ? ' (' + det.commessa + ')' : '');
+    case 'nm_scarica_txt': return 'Numeri Mancanti: scaricato il TXT' + (det.commessa ? ' (' + det.commessa + ')' : '');
+    case 'nm_scarica_txt_nuovi': return 'Numeri Mancanti: scaricato il TXT solo nuovi' + (det.commessa ? ' (' + det.commessa + ')' : '');
+    case 'richiesta_creata': return 'Ha creato una richiesta' + (det.tipo_richiesta ? ' (' + String(det.tipo_richiesta).replace(/_/g, ' ') + ')' : '') + (det.data ? ' per il ' + det.data : '');
+    default: return String(tipo || 'evento').replace(/_/g, ' ');
+  }
+}
+function _assistenteOnline() {
+  const ultimi = {};
+  _assistenteEventi.forEach(ev => {
+    if (!ev.utente || ultimi[ev.utente]) return;
+    ultimi[ev.utente] = ev;
+  });
+  const ora = Date.now();
+  return Object.keys(ultimi).filter(u => {
+    const ev = ultimi[u];
+    const t = new Date(ev.quando || '').getTime();
+    return !isNaN(t) && (ora - t) < 15 * 60 * 1000 && ev.tipo !== 'offline';
+  }).sort();
+}
+function _assistenteRegistratiOggi() {
+  const oggi = new Date().toISOString().slice(0, 10);
+  const nomi = {};
+  ((typeof dati !== 'undefined' && dati.registrazioni) || []).forEach(r => {
+    const d = (typeof dataISO === 'function') ? dataISO(r.data) : String(r.data || '').slice(0, 10);
+    if (d !== oggi) return;
+    const u = r.utente_id || r.username || r.utente || '';
+    if (u) nomi[u] = true;
+  });
+  return Object.keys(nomi).sort();
+}
+function _assistenteRenderSessione() {
+  const box = document.getElementById('assistente-sessione');
+  if (!box || !utenteCorrente) return;
+  const err = _assistenteUltimoErrore;
+  const passi = _assistenteSessione.slice(-8).reverse().map(p =>
+    '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(p.quando) + '</span> ' + _assistenteEsc(_assistenteDescrivi(p.tipo, p.det)) + '</div>').join('');
+  box.innerHTML =
+    '<h3>📍 La tua sessione (adesso)</h3>' +
+    '<div class="assistente-riga"><strong>Utente:</strong> ' + _assistenteEsc(utenteCorrente.username) + ' (admin)</div>' +
+    '<div class="assistente-riga"><strong>Pagina:</strong> ' + _assistenteEsc(ASSISTENTE_TAB_NOMI[_assistenteTabCorrente] || _assistenteTabCorrente || '—') + '</div>' +
+    '<div class="assistente-riga"><strong>Connessione:</strong> ' + (navigator.onLine !== false ? '🟢 Online' : '🔴 Offline') + '</div>' +
+    '<div class="assistente-riga"><strong>Ultimo errore:</strong> ' + (err ? '⚠️ ' + _assistenteEsc(err.msg) + ' (' + _assistenteOra(err.quando) + ')' : 'nessuno in questa sessione ✅') + '</div>' +
+    (passi ? '<div class="assistente-sottotitolo">Ultimi passaggi di questa sessione</div>' + passi : '');
+}
+function _assistenteAggiornaSessioneUI() {
+  const panel = document.getElementById('panel-assistente');
+  if (panel && panel.classList.contains('active')) _assistenteRenderSessione();
+}
+function _assistenteRenderAttivita() {
+  const box = document.getElementById('assistente-attivita');
+  if (box) {
+    if (!_assistenteEventi.length) {
+      box.innerHTML = '<p class="text-muted">Nessun evento registrato finora.</p>';
+    } else {
+      box.innerHTML = _assistenteEventi.map(ev => {
+        const isErr = ev.tipo === 'errore_js' || ev.tipo === 'login_errore';
+        return '<div class="assistente-riga' + (isErr ? ' assistente-errore' : '') + '"><span class="assistente-ora">' + _assistenteOra(ev.quando) + '</span> <strong>' + _assistenteEsc(ev.utente || '') + '</strong> — ' + _assistenteEsc(_assistenteDescrivi(ev.tipo, ev.dettaglio)) + '</div>';
+      }).join('');
+    }
+  }
+  const onBox = document.getElementById('assistente-online');
+  if (onBox) {
+    const online = _assistenteOnline();
+    const registrati = _assistenteRegistratiOggi();
+    onBox.innerHTML =
+      '<h3>👥 Chi è attivo</h3>' +
+      '<div class="assistente-riga"><strong>Online (ultimi 15 min):</strong> ' + (online.length ? online.map(_assistenteEsc).join(', ') : 'nessuno') + '</div>' +
+      '<div class="assistente-riga"><strong>Hanno registrato ore oggi:</strong> ' + (registrati.length ? registrati.map(_assistenteEsc).join(', ') : 'nessuno') + '</div>';
+  }
+}
+function apriAssistente() {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') return;
+  const cont = document.getElementById('assistente-contenuto');
+  if (!cont) return;
+  const s = assistenteImpostazioni || ASSISTENTE_IMPOSTAZIONI_DEFAULT;
+  cont.innerHTML =
+    '<div class="assistente-box" id="assistente-sessione"></div>' +
+    '<div class="assistente-box" id="assistente-online"></div>' +
+    '<div class="assistente-box"><h3>⚙️ Gestione assistente (solo tu)</h3>' +
+    '<label class="assistente-switch"><span>👁 Occhio attivo — registra gli eventi dell\'app</span><input type="checkbox" id="ass-occhio" ' + (s.occhioAttivo !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
+    '<label class="assistente-switch"><span>📄 Registra le pagine aperte</span><input type="checkbox" id="ass-pagine" ' + (s.pagine !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
+    '<label class="assistente-switch"><span>👆 Registra clic e azioni</span><input type="checkbox" id="ass-clic" ' + (s.clic !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
+    '<label class="assistente-switch"><span>⚠️ Registra gli errori</span><input type="checkbox" id="ass-errori" ' + (s.errori !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
+    '</div>' +
+    '<div class="assistente-box"><h3>💬 Chiedi all\'assistente</h3>' +
+    '<div class="assistente-domanda-riga"><input type="text" id="assistente-domanda" placeholder="Es. ci sono errori? chi è online? chi ha registrato oggi?"><button class="btn-primary btn-piccolo" onclick="assistenteChiedi()">Chiedi</button></div>' +
+    '<div id="assistente-risposta" class="assistente-risposta"></div></div>' +
+    '<div class="assistente-box"><h3>🕘 Attività recente di tutti</h3><div id="assistente-attivita"><p class="text-muted">⏳ Caricamento eventi...</p></div></div>';
+  _assistenteRenderSessione();
+  _assistenteRenderAttivita();
+  if (!_assistenteUnsubEventi && typeof db !== 'undefined' && db) {
+    try {
+      _assistenteUnsubEventi = db.collection('eventi_app').orderBy('quando', 'desc').limit(30)
+        .onSnapshot(snap => {
+          _assistenteEventi = [];
+          snap.forEach(d => _assistenteEventi.push(d.data()));
+          _assistenteRenderAttivita();
+        }, () => {});
+    } catch (e) { /* il pannello resta utile anche senza realtime */ }
+  }
+}
+async function assistenteSalvaImpostazioni() {
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') return;
+  const nuove = {
+    occhioAttivo: !!document.getElementById('ass-occhio').checked,
+    pagine: !!document.getElementById('ass-pagine').checked,
+    clic: !!document.getElementById('ass-clic').checked,
+    errori: !!document.getElementById('ass-errori').checked
+  };
+  assistenteImpostazioni = nuove;
+  try {
+    await _dbFirestore().collection('dati').doc('main').set({ assistenteImpostazioni: nuove }, { merge: true });
+    mostraAvviso('✅ Impostazioni assistente salvate');
+  } catch (e) {
+    mostraAvviso('❌ Errore salvataggio impostazioni: ' + e.message);
+  }
+}
+function assistenteChiedi() {
+  const inp = document.getElementById('assistente-domanda');
+  const out = document.getElementById('assistente-risposta');
+  if (!inp || !out) return;
+  const q = (inp.value || '').toLowerCase();
+  let r = '';
+  if (/error|problem|guast/.test(q)) {
+    const errs = _assistenteEventi.filter(e => e.tipo === 'errore_js' || e.tipo === 'login_errore');
+    r = errs.length
+      ? 'Ultimi errori registrati:<br>' + errs.slice(0, 5).map(e => '<div class="assistente-riga assistente-errore"><span class="assistente-ora">' + _assistenteOra(e.quando) + '</span> <strong>' + _assistenteEsc(e.utente || '') + '</strong> — ' + _assistenteEsc(_assistenteDescrivi(e.tipo, e.dettaglio)) + '</div>').join('')
+      : '✅ Nessun errore tra gli ultimi eventi registrati.';
+  } else if (/online|collegat|attiv/.test(q)) {
+    const online = _assistenteOnline();
+    r = online.length ? 'Online negli ultimi 15 minuti: <strong>' + online.map(_assistenteEsc).join(', ') + '</strong>' : 'In questo momento non risulta attivo nessuno (ultimi 15 minuti).';
+  } else if (/registr|ore|oggi/.test(q)) {
+    const registrati = _assistenteRegistratiOggi();
+    r = registrati.length ? 'Oggi hanno registrato le ore: <strong>' + registrati.map(_assistenteEsc).join(', ') + '</strong>' : 'Oggi non ha ancora registrato ore nessuno.';
+  } else {
+    r = 'A questa non so rispondere da qui. So rispondere subito solo su: <strong>errori</strong>, <strong>chi è online</strong>, <strong>chi ha registrato oggi</strong>. Per il resto chiedi a Kadi su WhatsApp: legge lo stesso registro eventi e ti risponde da lì.';
+  }
+  out.innerHTML = r;
+}
 
 // ── Commesse 3D / Schema / Modifica (2026-fix76) ─────────────────
 // Cartelle per commessa: dentro ognuna 3D, Schema e Modifica.
