@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix64): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix65): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -5252,7 +5252,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix64',
+      creato_il: adesso.toISOString(), app: '2026-fix65',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5265,7 +5265,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix64',
+      creato_il: adesso.toISOString(), app: '2026-fix65',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5284,7 +5284,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix64',
+      creato_il: adesso.toISOString(), app: '2026-fix65',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5296,7 +5296,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix64\n` +
+    `Versione app: 2026-fix65\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7104,7 +7104,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix64';
+const APP_VERSION = '2026-fix65';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8548,7 +8548,7 @@ async function inviaNotificaManuale() {
 
 async function apriModello3D(src,nome){
   var box=document.getElementById('modello3d-box');
-  box.innerHTML='<h3>'+nome+'</h3><p>Caricamento modello...</p><div id="viewer3d" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>';
+  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button><p>Caricamento modello...</p><div id="viewer3d" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>';
   try{
     var THREE=await import('https://unpkg.com/three@0.160.0/build/three.module.js');
     var GLTF=await import('https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
@@ -8570,6 +8570,19 @@ async function apriModello3D(src,nome){
     camera.position.set(c.x+r,c.y+r*0.7,c.z+r);camera.lookAt(c);
     var controls=new ORB.OrbitControls(camera,renderer.domElement);controls.target.copy(c);
     box.querySelector('p').remove();
+    window.addEventListener('resize',function(){var w=el.clientWidth,h=el.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);});
     (function anim(){requestAnimationFrame(anim);controls.update();renderer.render(scene,camera);})();
   }catch(e){box.innerHTML='<p>Errore caricamento 3D: '+e.message+'</p>';}
 }
+
+function schermoIntero3D(){
+  var el=document.getElementById('viewer3d');
+  if(!el)return;
+  if(document.fullscreenElement){document.exitFullscreen();}
+  else if(el.requestFullscreen){el.requestFullscreen();}
+  else if(el.webkitRequestFullscreen){el.webkitRequestFullscreen();}
+}
+document.addEventListener('fullscreenchange',function(){
+  var el=document.getElementById('viewer3d');
+  if(el){el.style.height=document.fullscreenElement?'100vh':'70vh';el.style.width='100%';window.dispatchEvent(new Event('resize'));}
+});
