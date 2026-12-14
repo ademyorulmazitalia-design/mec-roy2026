@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix72): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix73): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -1376,6 +1376,8 @@ async function entraInApp(profilo, opzioni = {}) {
       });
     }
     attivaAscoltoRealtime();
+    occhioEvento('login_ok', {});
+    occhioSvuotaLocale();
     avviaRetryCodaOffline();
     _avvioDaCache = false;
     if (freschi) {
@@ -1491,6 +1493,7 @@ async function login(event) {
       credenziale = await auth.signInWithEmailAndPassword(email, password);
     } catch (e) {
       erroreAuth = e;
+      occhioEvento('login_errore', { _utente: username, motivo: (e && e.code) || 'errore' });
     }
 
     if (credenziale) {
@@ -1833,7 +1836,8 @@ function showTab(tab) {
   if (tab === 'dipendenti') caricaListaDipendenti();
   if (tab === 'richieste') { caricaRichiesteAdmin(); aggiornaBadgeRichieste(); }
   if (tab === 'richiedi') caricaRichiesteDipendente();
-  if (tab === 'modelli3d') caricaModelli3D();
+  if (tab === 'modelli3d') { caricaModelli3D(); occhioMostraPannello(); }
+  occhioEvento('pagina', { tab: tab });
   if (tab === 'numeri-mancanti') {
     nmMostraSchermataCommesse();
     nmCommessaCorrente = null;
@@ -2625,6 +2629,7 @@ async function salvaRegistrazione() {
   _stoSalvandoReg = true;
   try {
     if (navigator.onLine === false) {
+      occhioEventoLocale('ore_in_coda', { data: data, inizio: ora_inizio, fine: ora_fine });
       if (!accodaOffline('registrazione', nuovaReg)) throw new Error('memoria locale non disponibile');
       msg.innerHTML = '<div class="info-msg">' + nmEscapaHtml(t('coda_salvata')) + '</div>';
       document.getElementById('ora-fine').value = '';
@@ -2649,6 +2654,7 @@ async function salvaRegistrazione() {
     }
 
     await _conTimeoutRete(regAggiungi(nuovaReg), 10000);
+    occhioEvento('ore_salvate', { data: data, inizio: ora_inizio, fine: ora_fine });
     upsertPerId(dati.registrazioni, nuovaReg);
     if (!msg.innerHTML.includes('arrotondate')) {
       msg.innerHTML = '<div class="success">✅ Registrazione salvata!</div>';
@@ -2661,7 +2667,7 @@ async function salvaRegistrazione() {
 
   } catch (err) {
     console.error('❌ Errore salvataggio:', err);
-    if (_erroreReteOffline(err) && accodaOffline('registrazione', nuovaReg)) {
+    if (_erroreReteOffline(err) && (occhioEventoLocale('ore_in_coda', { data: data, inizio: ora_inizio, fine: ora_fine }), accodaOffline('registrazione', nuovaReg))) {
       msg.innerHTML = '<div class="info-msg">' + nmEscapaHtml(t('coda_salvata')) + '</div>';
       document.getElementById('ora-fine').value = '';
       document.getElementById('descrizione').value = '';
@@ -5253,7 +5259,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix72',
+      creato_il: adesso.toISOString(), app: '2026-fix73',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5266,7 +5272,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix72',
+      creato_il: adesso.toISOString(), app: '2026-fix73',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5285,7 +5291,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix72',
+      creato_il: adesso.toISOString(), app: '2026-fix73',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5297,7 +5303,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix72\n` +
+    `Versione app: 2026-fix73\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7105,7 +7111,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix72';
+const APP_VERSION = '2026-fix73';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8548,8 +8554,9 @@ async function inviaNotificaManuale() {
 }
 
 async function apriModello3D(src,nome){
+  occhioEvento('click_3d', { modello: nome });
   if(window._renderer3d){try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null;}
-  var box=document.getElementById('modello3d-box');
+  var box=document.getElementById('pagina3d-body')||document.getElementById('modello3d-box');
   box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button> <button class="btn-primary" onclick="ruotaSchermo3D()" style="margin:8px 0">Orizzontale</button><p>Caricamento modello...</p><div id="viewer3d" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>';
   try{
     var THREE=await import('https://unpkg.com/three@0.160.0/build/three.module.js');
@@ -8591,18 +8598,247 @@ document.addEventListener('fullscreenchange',function(){
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
 
+// ── OCCHIO MEC-ROY (2026-fix73) ──────────────────────────────────
+// Registro eventi dell'app su Firestore (collezione eventi_app):
+// login ok/errore con motivo, pagine aperte, clic importanti, errori
+// JS, online/offline, ore salvate o in coda. MAI password o token:
+// i campi sensibili vengono rimossi prima dell'invio. Scrittura solo
+// da utenti autenticati (regole Firestore); lettura lato app solo
+// nel pannello admin. Gli eventi generati offline (ore in coda)
+// restano in localStorage e partono al ritorno della rete/login.
+const OCCHIO_CHIAVE_LOCALE = 'mecroy_occhio_locale';
+function _occhioPulisci(d) {
+  const out = {};
+  Object.keys(d || {}).forEach(k => {
+    if (/pass|token|secret|cred/i.test(k)) return;
+    let v = d[k];
+    if (v === undefined || v === null) v = '';
+    out[k] = String(v).slice(0, 200);
+  });
+  return out;
+}
+function _occhioInvia(tipo, dettaglio, utenteNome) {
+  try {
+    if (typeof db === 'undefined' || typeof auth === 'undefined' || !auth || !auth.currentUser) return;
+    const det = _occhioPulisci(dettaglio);
+    const ev = {
+      tipo: String(tipo || 'evento').slice(0, 60),
+      utente: String(utenteNome || (utenteCorrente && utenteCorrente.username) || 'anonimo').slice(0, 80),
+      ruolo: (utenteCorrente && utenteCorrente.ruolo) || '',
+      quando: new Date().toISOString(),
+      data: new Date().toISOString().slice(0, 10),
+      online: navigator.onLine !== false,
+      app: (typeof APP_VERSION !== 'undefined') ? APP_VERSION : '',
+      ua: (navigator.userAgent || '').slice(0, 150),
+      dettaglio: det
+    };
+    if (Object.keys(det).length > 8) ev.dettaglio = {};
+    db.collection('eventi_app').add(ev).catch(() => {});
+  } catch (e) { /* l'occhio non deve mai rompere l'app */ }
+}
+function occhioEvento(tipo, dettaglio) {
+  const det = Object.assign({}, dettaglio || {});
+  const utenteNome = det._utente || undefined;
+  delete det._utente;
+  _occhioInvia(tipo, det, utenteNome);
+}
+function occhioEventoLocale(tipo, dettaglio) {
+  try {
+    const q = JSON.parse(localStorage.getItem(OCCHIO_CHIAVE_LOCALE) || '[]');
+    q.push({ tipo: tipo, dettaglio: _occhioPulisci(dettaglio), utente: (utenteCorrente && utenteCorrente.username) || '', quando: new Date().toISOString() });
+    localStorage.setItem(OCCHIO_CHIAVE_LOCALE, JSON.stringify(q.slice(-50)));
+  } catch (e) {}
+  occhioEvento(tipo, dettaglio);
+}
+function occhioSvuotaLocale() {
+  try {
+    const q = JSON.parse(localStorage.getItem(OCCHIO_CHIAVE_LOCALE) || '[]');
+    if (!q.length || !auth || !auth.currentUser) return;
+    localStorage.removeItem(OCCHIO_CHIAVE_LOCALE);
+    q.forEach(ev => _occhioInvia(ev.tipo, ev.dettaglio, ev.utente || undefined));
+  } catch (e) {}
+}
+window.addEventListener('error', function (e) {
+  occhioEvento('errore_js', { msg: (e && e.message) || 'errore', file: (e && e.filename) || '', riga: (e && e.lineno) || '' });
+});
+window.addEventListener('online', function () { occhioEvento('online', {}); occhioSvuotaLocale(); });
+window.addEventListener('offline', function () { occhioEventoLocale('offline', {}); });
+
+// Pannello admin: ultimi eventi/errori, chi è online (ultimi 10
+// minuti) e chi ha registrato le ore oggi. Solo admin, nel tab 3D.
+async function occhioMostraPannello() {
+  const box = document.getElementById('occhio-box');
+  if (!box) return;
+  if (!utenteCorrente || utenteCorrente.ruolo !== 'admin') { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<div style="background:#fff;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px"><strong>👁 Occhio MEC-ROY</strong><p class="subtitle" style="margin:4px 0 0">Caricamento eventi...</p></div>';
+  occhioSvuotaLocale();
+  try {
+    const snap = await db.collection('eventi_app').orderBy('quando', 'desc').limit(30).get();
+    const eventi = [];
+    snap.forEach(d => eventi.push(d.data()));
+    const oggi = new Date().toISOString().slice(0, 10);
+    const registratiOggi = new Set(eventi.filter(e => e.tipo === 'ore_salvate' && e.data === oggi).map(e => e.utente));
+    (typeof dati !== 'undefined' && dati && dati.registrazioni || []).forEach(r => { if (r && r.data === oggi && r.tipo === 'lavoro') registratiOggi.add(r.utente_id); });
+    const limiteOnline = Date.now() - 10 * 60 * 1000;
+    const online = new Set(eventi.filter(e => new Date(e.quando).getTime() > limiteOnline).map(e => e.utente));
+    const errori = eventi.filter(e => e.tipo === 'errore_js' || e.tipo === 'login_errore').slice(0, 8);
+    const riga = e => '<div style="padding:5px 0;border-bottom:1px solid #e3eee6"><strong>' + nmEscapaHtml(e.tipo) + '</strong> · ' + nmEscapaHtml(e.utente || '') + ' · ' + nmEscapaHtml(String(e.quando || '').replace('T', ' ').slice(0, 16)) + (e.dettaglio && (e.dettaglio.motivo || e.dettaglio.msg) ? ' · ' + nmEscapaHtml(e.dettaglio.motivo || e.dettaglio.msg) : '') + '</div>';
+    box.innerHTML = '<div style="background:#fff;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px">'
+      + '<strong>👁 Occhio MEC-ROY</strong>'
+      + '<div style="margin-top:6px">🟢 Online (ultimi 10 min): <strong>' + (online.size ? Array.from(online).map(nmEscapaHtml).join(', ') : 'nessuno') + '</strong></div>'
+      + '<div>✅ Hanno registrato oggi: <strong>' + (registratiOggi.size ? Array.from(registratiOggi).map(nmEscapaHtml).join(', ') : 'nessuno') + '</strong></div>'
+      + (errori.length ? '<div style="margin-top:8px"><strong>⚠️ Ultimi errori</strong>' + errori.map(riga).join('') + '</div>' : '')
+      + '<div style="margin-top:8px"><strong>Ultimi eventi</strong>' + (eventi.slice(0, 10).map(riga).join('') || '<p class="subtitle">Nessun evento ancora.</p>') + '</div>'
+      + '</div>';
+  } catch (e) {
+    box.innerHTML = '<div style="background:#fff;border:2px solid #d32f2f;border-radius:14px;padding:12px;margin:0 0 12px"><strong>👁 Occhio MEC-ROY</strong><p class="subtitle" style="margin:4px 0 0">Eventi non leggibili: servono le regole Firestore aggiornate (collezione eventi_app) pubblicate in console Firebase.</p></div>';
+  }
+}
+
+// ── Commesse 3D / Schema / Modifica (2026-fix73) ─────────────────
+// Cartelle per commessa: dentro ognuna 3D, Schema e Modifica.
+// Lo Schema CC1899 è diviso nelle zone reali dello schema elettrico
+// (MEC e PNT esclusi su richiesta di Adem). Le pagine sono immagini
+// in schemi/cc1899/<zona>/ da manifest.json; se le immagini non sono
+// ancora state pubblicate, la zona mostra un avviso chiaro.
+const COMMESSE_3D = [
+  { id:'cc2201', nome:'CC2201-A-PCZZ07', src:'modelli/cc2201-pczz07.glb?v=2', schema:null },
+  { id:'cc1899', nome:'CC1899-A-PCZZ02', src:null, schema:'cc1899' }
+];
+const SCHEMA_CC1899_ZONE = [
+  { id:'mpb', nome:'MPB · Pannello comando', pagine:28 },
+  { id:'saf', nome:'SAF · Sicurezze', pagine:16 },
+  { id:'fp1', nome:'FP1 · Trasporti pallet pieni', pagine:46 },
+  { id:'ct1', nome:'CT1 · Centratore pallet', pagine:12 },
+  { id:'sc1', nome:'SC1 · Controllo sagoma', pagine:39 },
+  { id:'tf1', nome:'TF1 · Trasferimento catena 1', pagine:17 },
+  { id:'tt1', nome:'TT1 · Tavola rotante 1', pagine:26 },
+  { id:'tt2', nome:'TT2 · Tavola rotante 2', pagine:24 }
+];
+// Motori certi, letti dai tag dello schema CC1899. Il collegamento
+// stella/triangolo NON è scritto nel PDF: va letto dai simboli sulle
+// pagine, quindi in app risulta "da verificare" (mai inventato).
+const SCHEMA_CC1899_MOTORI = [
+  { zona:'FP1', motori:['FP1M1','FP1M2','FP1M3','FP1M4','FP1M5','FP1M6'] },
+  { zona:'CT1', motori:['CT1M1'] },
+  { zona:'SC1', motori:['SC1M1'] },
+  { zona:'TF1', motori:['TF1M1','TF1M2','TF1M3'] },
+  { zona:'TT1', motori:['TT1M1','TT1M2'] },
+  { zona:'TT2', motori:['TT2M1','TT2M2'] }
+];
+let _commessa3dCorrente = null;
+
+function apriPagina3D(titolo){
+  const pag=document.getElementById('pagina3d'); if(!pag) return;
+  document.getElementById('pagina3d-titolo').textContent = titolo||'';
+  pag.style.display='block';
+  document.body.style.overflow='hidden';
+  pag.scrollTop=0;
+}
+function chiudiPagina3D(){
+  const pag=document.getElementById('pagina3d'); if(!pag) return;
+  pag.style.display='none';
+  document.body.style.overflow='';
+  if(window._renderer3d){ try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null; }
+  caricaModelli3D();
+}
+
 async function caricaModelli3D(){
-  var box=document.getElementById('lista-modelli3d'); if(!box)return;
-  var modelli=[{id:'cc2201',nome:'CC2201-A-PCZZ07',src:'modelli/cc2201-pczz07.glb?v=2'}];
+  var box=document.getElementById('commesse3d-box'); if(!box)return;
+  var nascosti=window._modelli3dNascosti||[];
   try{
     var doc=await db.collection('dati').doc('main').get();
-    var nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
-    window._modelli3dNascosti=nascosti;modelli=modelli.filter(function(m){return nascosti.indexOf(m.id)<0;});
+    nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
+    window._modelli3dNascosti=nascosti;
   }catch(e){}
   var admin=utenteCorrente&&utenteCorrente.ruolo==='admin';
-  box.innerHTML=(admin&&window._modelli3dNascosti&&window._modelli3dNascosti.length?'<button class="btn-primary" onclick="ripristinaModelli3D()">Ripristina modelli nascosti</button>':'')+modelli.map(function(m){
-    return '<div style="display:flex;gap:8px;margin:8px 0"><button class="btn-primary btn-lg" style="flex:1" onclick="apriModello3D(\''+m.src+'\',\''+m.nome+'\')">'+m.nome+'</button>'+(admin?'<button class="btn-danger" onclick="cancellaModello3D(\''+m.id+'\')">Cancella</button>':'')+'</div>';
-  }).join('')||'<p>Nessun modello 3D.</p>';
+  var html='';
+  if(admin){
+    html+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">'
+      +'<label class="btn-primary" style="margin:0;cursor:pointer">➕ Carica 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
+      +'<label class="btn-primary" style="margin:0;cursor:pointer">➕ Carica schema (PDF)<input type="file" accept=".pdf" style="display:none" onchange="caricaSchemaPdf(this)"></label>'
+      +'</div><p class="subtitle" style="margin:0 0 10px">Caricamento admin: il file scelto viene solo controllato qui. Per pubblicarlo serve spazio file dedicato (Firebase Storage non attivo): finché non è attivo, il file va caricato nella cartella dell\u2019app come prima.</p>';
+  }
+  var visibili=COMMESSE_3D.filter(function(c){return nascosti.indexOf(c.id)<0;});
+  html+=visibili.map(function(c){
+    return '<div style="display:flex;gap:8px;margin:8px 0"><button class="btn-primary btn-lg" style="flex:1" onclick="apriCommessa3D(\''+c.id+'\')">📁 '+c.nome+'</button>'
+      +(admin&&c.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+c.id+'\')">Cancella</button>':'')+'</div>';
+  }).join('');
+  if(!visibili.length) html+='<p>Nessuna commessa 3D.</p>';
+  // Ripristina a scelta: un pulsante per ogni modello nascosto.
+  if(admin&&nascosti.length){
+    html+='<h3 style="margin:16px 0 6px">Modelli nascosti</h3>'+nascosti.map(function(id){
+      var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0];
+      var nome=c?c.nome:id;
+      return '<div style="display:flex;gap:8px;margin:8px 0;align-items:center"><span style="flex:1">'+nome+'</span><button class="btn-primary" onclick="ripristinaModello3D(\''+id+'\')">Ripristina</button></div>';
+    }).join('');
+  }
+  box.innerHTML=html;
+}
+
+function apriCommessa3D(id){
+  var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0]; if(!c)return;
+  _commessa3dCorrente=c;
+  occhioEvento('apri_commessa3d', { commessa:c.nome });
+  apriPagina3D(c.nome);
+  var body=document.getElementById('pagina3d-body');
+  body.innerHTML=
+    (c.src?'<button class="btn-primary btn-lg" style="width:100%;margin:8px 0" onclick="apriModello3D(\''+c.src+'\',\''+c.nome+'\')">🧊 3D</button>':'')
+    +(c.schema?'<button class="btn-primary btn-lg" style="width:100%;margin:8px 0" onclick="mostraSchemaCommessa()">⚡ Schema</button>':'<button class="btn-primary btn-lg" style="width:100%;margin:8px 0" onclick="mostraAvviso(\'Nessuno schema caricato per questa commessa\')">⚡ Schema</button>')
+    +'<button class="btn-primary btn-lg" style="width:100%;margin:8px 0" onclick="mostraModificaCommessa()">✏️ Modifica</button>'
+    +'<div id="commessa3d-dettaglio" style="margin-top:10px"></div>';
+}
+
+function mostraModificaCommessa(){
+  var det=document.getElementById('commessa3d-dettaglio'); if(!det||!_commessa3dCorrente)return;
+  var admin=utenteCorrente&&utenteCorrente.ruolo==='admin';
+  det.innerHTML='<h3>Modifica · '+_commessa3dCorrente.nome+'</h3>'
+    +(admin
+      ? '<p>Da qui l\u2019admin gestisce questa commessa:</p>'
+        +(_commessa3dCorrente.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+_commessa3dCorrente.id+'\')">Cancella 3D dalla lista</button> ':'')
+        +'<label class="btn-primary" style="cursor:pointer">Carica nuovo 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
+        +'<p class="subtitle">I file 3D e gli schemi restano nella cartella dell\u2019app: il caricamento diretto dall\u2019app richiede Firebase Storage, non ancora attivo.</p>'
+      : '<p>Solo l\u2019admin può modificare questa commessa.</p>');
+}
+
+function caricaFile3D(input){
+  var f=input&&input.files&&input.files[0]; input.value='';
+  if(!f)return;
+  if(!/\.glb$/i.test(f.name)){ mostraAvviso('❌ Serve un file .glb'); return; }
+  mostraAvviso('File scelto: '+f.name+' ('+Math.round(f.size/1048576*10)/10+' MB). Per pubblicarlo serve Firebase Storage attivo o il caricamento nella cartella dell\u2019app: il file NON è stato pubblicato.');
+  occhioEvento('carica_3d_tentativo', { file:f.name, mb:Math.round(f.size/1048576*10)/10 });
+}
+function caricaSchemaPdf(input){
+  var f=input&&input.files&&input.files[0]; input.value='';
+  if(!f)return;
+  if(!/\.pdf$/i.test(f.name)){ mostraAvviso('❌ Serve un file .pdf'); return; }
+  mostraAvviso('Schema scelto: '+f.name+'. La divisione in zone viene fatta dalle pagine del PDF: per pubblicarlo serve Firebase Storage attivo o il caricamento nella cartella dell\u2019app: il file NON è stato pubblicato.');
+  occhioEvento('carica_schema_tentativo', { file:f.name, mb:Math.round(f.size/1048576*10)/10 });
+}
+
+function mostraSchemaCommessa(){
+  var det=document.getElementById('commessa3d-dettaglio'); if(!det)return;
+  occhioEvento('apri_schema', { commessa:_commessa3dCorrente?_commessa3dCorrente.nome:'' });
+  var motoriHtml='<div style="background:#e8f5ec;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px"><strong>Motori nello schema: '+SCHEMA_CC1899_MOTORI.reduce(function(a,z){return a+z.motori.length;},0)+'</strong>'
+    +SCHEMA_CC1899_MOTORI.map(function(z){return '<div style="margin-top:6px"><strong>'+z.zona+':</strong> '+z.motori.join(', ')+'</div>';}).join('')
+    +'<div style="margin-top:8px">Collegamento stella/triangolo: <strong>da verificare</strong> — non è scritto nel PDF, va letto dai simboli sulle pagine di potenza.</div></div>';
+  det.innerHTML='<h3>Schema · Zone</h3>'+motoriHtml+SCHEMA_CC1899_ZONE.map(function(z){
+    return '<button class="btn-primary btn-lg" style="width:100%;margin:6px 0" onclick="apriZonaSchema(\''+z.id+'\',\''+z.nome.replace(/'/g,"\\'")+'\','+z.pagine+')">📁 '+z.nome+' · '+z.pagine+' pagine</button>';
+  }).join('')+'<div id="schema-zona-box" style="margin-top:10px"></div>';
+}
+
+function apriZonaSchema(zonaId, zonaNome, pagine){
+  var box=document.getElementById('schema-zona-box'); if(!box)return;
+  occhioEvento('apri_zona_schema', { zona:zonaId });
+  var imgs='';
+  for(var i=1;i<=pagine;i++){
+    var n=('0'+i).slice(-2);
+    imgs+='<img loading="lazy" src="schemi/cc1899/'+zonaId+'/p'+n+'.jpg" alt="'+zonaNome+' pagina '+i+'" style="width:100%;display:block;margin:0 0 10px;border:1px solid #cfe0d4;border-radius:8px;background:#fff" onerror="this.style.display=\'none\';var a=document.getElementById(\'schema-avviso\');if(a)a.style.display=\'block\';">';
+  }
+  box.innerHTML='<h3>'+zonaNome+'</h3><p class="subtitle">Pagine una sotto l\u2019altra: scorri per cablarla.</p>'
+    +'<p id="schema-avviso" class="error" style="display:none">Pagine schema non ancora pubblicate nell\u2019app: vanno caricate nella cartella schemi/cc1899.</p>'+imgs;
+  box.scrollIntoView({behavior:'smooth'});
 }
 async function cancellaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
@@ -8612,7 +8848,7 @@ async function cancellaModello3D(id){
     var nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
     if(nascosti.indexOf(id)<0)nascosti.push(id);
     await ref.set({modelli3dNascosti:nascosti},{merge:true});
-  }catch(e){alert('Errore cancellazione: '+e.message);return;}
+  }catch(e){mostraAvviso('❌ Errore cancellazione: '+e.message);return;}
   caricaModelli3D();
 }
 async function ruotaSchermo3D(){
@@ -8620,7 +8856,9 @@ async function ruotaSchermo3D(){
     var el=document.getElementById('viewer3d');
     if(el&&el.requestFullscreen&&!document.fullscreenElement)await el.requestFullscreen();
     if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
-  }catch(e){alert('Gira il telefono in orizzontale.');}
+  }catch(e){/* 2026-fix73: niente alert nativo. Se il blocco orizzontale
+    viene rifiutato (es. uscita col tasto indietro) non mostrare nulla:
+    era il messaggio fastidioso segnalato da Adem. */}
 }
 
 function confermaInApp(msg){
@@ -8633,8 +8871,16 @@ function confermaInApp(msg){
     d.querySelector('#conf-si').onclick=function(){d.remove();res(true);};
   });
 }
-async function ripristinaModelli3D(){
+// Ripristina a scelta (2026-fix73): rimette visibile UN solo modello.
+async function ripristinaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
-  try{await db.collection('dati').doc('main').set({modelli3dNascosti:[]},{merge:true});}catch(e){alert('Errore: '+e.message);return;}
+  try{
+    var ref=db.collection('dati').doc('main');var doc=await ref.get();
+    var nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
+    nascosti=nascosti.filter(function(x){return x!==id;});
+    window._modelli3dNascosti=nascosti;
+    await ref.set({modelli3dNascosti:nascosti},{merge:true});
+  }catch(e){mostraAvviso('❌ Errore: '+e.message);return;}
+  occhioEvento('ripristina_3d', { modello:id });
   caricaModelli3D();
 }

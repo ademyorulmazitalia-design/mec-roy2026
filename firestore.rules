@@ -89,6 +89,28 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // ---- Occhio MEC-ROY: registro eventi app (2026-fix73) ----
+    // Scrittura solo da utenti autenticati, documenti piccoli e
+    // senza password/token (controllo lato app + limiti qui).
+    // Lettura solo autenticati; nell'app il pannello eventi è
+    // visibile solo agli admin (i ruoli non sono custom claims,
+    // quindi la lettura admin-only non è esprimibile qui).
+    match /eventi_app/{id} {
+      allow read: if autenticato();
+      allow create: if autenticato()
+        && request.resource.data is map
+        && request.resource.data.size() <= 12
+        && !('password' in request.resource.data)
+        && !('token' in request.resource.data)
+        && (!('tipo' in request.resource.data)
+            || (request.resource.data.tipo is string
+                && request.resource.data.tipo.size() <= 60))
+        && (!('utente' in request.resource.data)
+            || (request.resource.data.utente is string
+                && request.resource.data.utente.size() <= 80));
+      allow update, delete: if false;
+    }
+
     // ---- Numeri Mancanti: pubblica per decisione aziendale ----
     // Lettura, creazione e aggiornamento senza login, con controlli
     // sulla forma del documento. Cancellazione solo da autenticati.
