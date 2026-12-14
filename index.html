@@ -189,7 +189,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
   <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
 
-  <link rel="manifest" href="manifest.json?v=2026-fix65" />
+  <link rel="manifest" href="manifest.json?v=2026-fix66" />
   <meta name="theme-color" content="#00695C" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -199,10 +199,10 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix65" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix66" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix65" />
+    <link rel="stylesheet" href="style.css?v=2026-fix66" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -213,7 +213,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix65"></script>
+  <script defer src="lingue.js?v=2026-fix66"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
@@ -333,7 +333,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
       var appA = document.getElementById('app-foto-a'), appB = document.getElementById('app-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix65'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix66'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -1589,7 +1589,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
 <!-- ============================================================
      ✅ FIX #3: Script di inizializzazione con controlli di sicurezza 
      ============================================================ -->
-<script defer src="script.js?v=2026-fix65"></script>
+<script defer src="script.js?v=2026-fix66"></script>
 
 </body>
 </html>
