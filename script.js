@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix68): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix69): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -1833,6 +1833,7 @@ function showTab(tab) {
   if (tab === 'dipendenti') caricaListaDipendenti();
   if (tab === 'richieste') { caricaRichiesteAdmin(); aggiornaBadgeRichieste(); }
   if (tab === 'richiedi') caricaRichiesteDipendente();
+  if (tab === 'modelli3d') caricaModelli3D();
   if (tab === 'numeri-mancanti') {
     nmMostraSchermataCommesse();
     nmCommessaCorrente = null;
@@ -5252,7 +5253,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix68',
+      creato_il: adesso.toISOString(), app: '2026-fix69',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5265,7 +5266,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix68',
+      creato_il: adesso.toISOString(), app: '2026-fix69',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5284,7 +5285,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix68',
+      creato_il: adesso.toISOString(), app: '2026-fix69',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5296,7 +5297,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix68\n` +
+    `Versione app: 2026-fix69\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7104,7 +7105,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix68';
+const APP_VERSION = '2026-fix69';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8549,7 +8550,7 @@ async function inviaNotificaManuale() {
 async function apriModello3D(src,nome){
   if(window._renderer3d){try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null;}
   var box=document.getElementById('modello3d-box');
-  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button> <button class="btn-primary" onclick="ruota3D()" style="margin:8px 0">Ruota</button><p>Caricamento modello...</p><div id="viewer3d" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>';
+  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button> <button class="btn-primary" onclick="ruotaSchermo3D()" style="margin:8px 0">Orizzontale</button><p>Caricamento modello...</p><div id="viewer3d" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>';
   try{
     var THREE=await import('https://unpkg.com/three@0.160.0/build/three.module.js');
     var GLTF=await import('https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
@@ -8589,3 +8590,30 @@ document.addEventListener('fullscreenchange',function(){
 });
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
+
+async function caricaModelli3D(){
+  var box=document.getElementById('lista-modelli3d'); if(!box)return;
+  var modelli=[{id:'cc2201',nome:'CC2201-A-PCZZ07',src:'modelli/cc2201-pczz07.glb'}];
+  try{
+    var snap=await db.collection('modelli3d').get();
+    if(!snap.empty) modelli=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+  }catch(e){}
+  var admin=utenteCorrente&&utenteCorrente.ruolo==='admin';
+  box.innerHTML=modelli.map(function(m){
+    return '<div style="display:flex;gap:8px;margin:8px 0"><button class="btn-primary btn-lg" style="flex:1" onclick="apriModello3D(\''+m.src+'\',\''+m.nome+'\')">'+m.nome+'</button>'+(admin?'<button class="btn-danger" onclick="cancellaModello3D(\''+m.id+'\')">Cancella</button>':'')+'</div>';
+  }).join('')||'<p>Nessun modello 3D.</p>';
+}
+async function cancellaModello3D(id){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
+  if(!confirm('Cancellare questo modello 3D dalla lista?'))return;
+  try{await db.collection('modelli3d').doc(id).delete();}catch(e){}
+  if(id==='cc2201'){try{await db.collection('modelli3d').doc('vuoto').set({nome:'',src:''});}catch(e){}}
+  caricaModelli3D();
+}
+async function ruotaSchermo3D(){
+  try{
+    var el=document.getElementById('viewer3d');
+    if(el&&el.requestFullscreen&&!document.fullscreenElement)await el.requestFullscreen();
+    if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
+  }catch(e){alert('Gira il telefono in orizzontale.');}
+}
