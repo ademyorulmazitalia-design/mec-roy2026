@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix75): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix76): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -5259,7 +5259,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix75',
+      creato_il: adesso.toISOString(), app: '2026-fix76',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5272,7 +5272,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix75',
+      creato_il: adesso.toISOString(), app: '2026-fix76',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5291,7 +5291,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix75',
+      creato_il: adesso.toISOString(), app: '2026-fix76',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5303,7 +5303,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix75\n` +
+    `Versione app: 2026-fix76\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7111,7 +7111,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix75';
+const APP_VERSION = '2026-fix76';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8585,26 +8585,36 @@ async function apriModello3D(src,nome){
 }
 
 function schermoIntero3D(){
-  var el=document.getElementById('viewer3d');el.oncontextmenu=function(e){e.preventDefault();return false;};el.style.userSelect='none';el.style.webkitUserSelect='none';
+  // 2026-fix76: NIENTE Fullscreen API: il toast
+  // di sistema Android/Chrome "per uscire dalla modalita' a schermo intero"
+  // non deve comparire. Il 3D si allarga a tutto schermo DENTRO l'app:
+  // la pagina dedicata #pagina3d e' gia' fixed inset:0, il viewer prende
+  // tutta l'altezza disponibile nella pagina.
+  var el=document.getElementById('viewer3d');
   if(!el)return;
-  if(document.fullscreenElement){document.exitFullscreen();}
-  else if(el.requestFullscreen){el.requestFullscreen();}
-  else if(el.webkitRequestFullscreen){el.webkitRequestFullscreen();}
+  el.oncontextmenu=function(e){e.preventDefault();return false;};el.style.userSelect='none';el.style.webkitUserSelect='none';
+  if(window._viewer3dEspanso){
+    window._viewer3dEspanso=false;
+    el.style.height='70vh';
+  }else{
+    window._viewer3dEspanso=true;
+    var top=el.getBoundingClientRect().top;
+    el.style.height=Math.max(300,window.innerHeight-top-12)+'px';
+    el.scrollIntoView({block:'start'});
+  }
+  el.style.width='100%';
+  window.dispatchEvent(new Event('resize'));
 }
-document.addEventListener('fullscreenchange',function(){
-  var el=document.getElementById('viewer3d');el.oncontextmenu=function(e){e.preventDefault();return false;};el.style.userSelect='none';el.style.webkitUserSelect='none';
-  if(el){el.style.height=document.fullscreenElement?'100vh':'70vh';el.style.width='100%';window.dispatchEvent(new Event('resize'));}
-});
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
 
-// ── OCCHIO MEC-ROY (2026-fix75) ──────────────────────────────────
+// ── OCCHIO MEC-ROY (2026-fix76) ──────────────────────────────────
 // Registro eventi dell'app su Firestore (collezione eventi_app):
 // login ok/errore con motivo, pagine aperte, clic importanti, errori
 // JS, online/offline, ore salvate o in coda. MAI password o token:
 // i campi sensibili vengono rimossi prima dell'invio. Scrittura solo
 // da utenti autenticati (regole Firestore); nessuna lettura e
-// nessun pannello dentro l'app (2026-fix75). Gli eventi generati
+// nessun pannello dentro l'app (2026-fix76). Gli eventi generati
 // offline (ore in coda)
 // restano in localStorage e partono al ritorno della rete/login.
 const OCCHIO_CHIAVE_LOCALE = 'mecroy_occhio_locale';
@@ -8665,12 +8675,12 @@ window.addEventListener('error', function (e) {
 window.addEventListener('online', function () { occhioEvento('online', {}); occhioSvuotaLocale(); });
 window.addEventListener('offline', function () { occhioEventoLocale('offline', {}); });
 
-// 2026-fix75: NESSUN pannello Occhio nell'app (richiesta di Adem).
+// 2026-fix76: NESSUN pannello Occhio nell'app (richiesta di Adem).
 // L'occhio resta solo un registro eventi nascosto su Firestore
 // (collezione eventi_app): lo legge l'agente e riferisce ad Adem
 // fuori app. Qui restano solo le funzioni di registrazione eventi.
 
-// ── Commesse 3D / Schema / Modifica (2026-fix75) ─────────────────
+// ── Commesse 3D / Schema / Modifica (2026-fix76) ─────────────────
 // Cartelle per commessa: dentro ognuna 3D, Schema e Modifica.
 // Lo Schema CC1899 è diviso nelle zone reali dello schema elettrico
 // (MEC e PNT esclusi su richiesta di Adem). Le pagine sono immagini
@@ -8764,7 +8774,7 @@ function apriCommessa3D(id){
     +'<div id="commessa3d-dettaglio" style="margin-top:10px"></div>';
 }
 
-// ── Modifica commessa: righe lavoro fuori preventivo (2026-fix75) ──
+// ── Modifica commessa: righe lavoro fuori preventivo (2026-fix76) ──
 // Ogni riga: descrizione del lavoro + ore impiegate. Salvate in
 // dati/main, campo modificheCommesse: { <idCommessa>: [ {id, desc,
 // ore} ] } (coperto dalle regole attuali di dati/main: lettura e
@@ -8955,10 +8965,10 @@ async function cancellaModello3D(id){
 }
 async function ruotaSchermo3D(){
   try{
-    var el=document.getElementById('viewer3d');
-    if(el&&el.requestFullscreen&&!document.fullscreenElement)await el.requestFullscreen();
+    // 2026-fix76: niente Fullscreen API (evita il toast di sistema);
+    // si prova solo il blocco orizzontale, rifiuto silenzioso.
     if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
-  }catch(e){/* 2026-fix75: niente alert nativo. Se il blocco orizzontale
+  }catch(e){/* 2026-fix76: niente alert nativo. Se il blocco orizzontale
     viene rifiutato (es. uscita col tasto indietro) non mostrare nulla:
     era il messaggio fastidioso segnalato da Adem. */}
 }
@@ -8973,7 +8983,7 @@ function confermaInApp(msg){
     d.querySelector('#conf-si').onclick=function(){d.remove();res(true);};
   });
 }
-// Ripristina a scelta (2026-fix75): rimette visibile UN solo modello.
+// Ripristina a scelta (2026-fix76): rimette visibile UN solo modello.
 async function ripristinaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
   try{
