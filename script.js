@@ -5259,7 +5259,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix76',
+      creato_il: adesso.toISOString(), app: '2026-fix77',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5272,7 +5272,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix76',
+      creato_il: adesso.toISOString(), app: '2026-fix77',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5291,7 +5291,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix76',
+      creato_il: adesso.toISOString(), app: '2026-fix77',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5303,7 +5303,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix76\n` +
+    `Versione app: 2026-fix77\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7111,7 +7111,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix76';
+const APP_VERSION = '2026-fix77';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8731,28 +8731,42 @@ function chiudiPagina3D(){
 async function caricaModelli3D(){
   var box=document.getElementById('commesse3d-box'); if(!box)return;
   var nascosti=window._modelli3dNascosti||[];
+  var cancellate=window._cartelleCancellate||[];
   try{
     var doc=await db.collection('dati').doc('main').get();
     nascosti=(doc.exists&&doc.data().modelli3dNascosti)||[];
     window._modelli3dNascosti=nascosti;
+    cancellate=(doc.exists&&doc.data().cartelleCommesseCancellate)||[];
+    window._cartelleCancellate=cancellate;
   }catch(e){}
   var admin=utenteCorrente&&utenteCorrente.ruolo==='admin';
   var html='';
-  if(admin){
-    html+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">'
-      +'<label class="btn-primary" style="margin:0;cursor:pointer">➕ Carica 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
-      +'<label class="btn-primary" style="margin:0;cursor:pointer">➕ Carica schema (PDF)<input type="file" accept=".pdf" style="display:none" onchange="caricaSchemaPdf(this)"></label>'
-      +'</div>';
-  }
-  var visibili=COMMESSE_3D.filter(function(c){return nascosti.indexOf(c.id)<0;});
+  // 2026-fix77: i pulsanti di caricamento (Aggiungi 3D / Aggiungi
+  // schema) stanno DENTRO la pagina della singola commessa (sezione
+  // Modifica admin), non nell'elenco generale: qui restano solo le
+  // cartelle e, per l'admin, Cancella cartella.
+  // Cartelle cancellate (2026-fix77): spariscono per TUTTI, admin e
+  // dipendenti. Il Cancella sta sulla cartella intera, anche se ha
+  // solo lo Schema o è vuota (prima esisteva solo per i modelli 3D).
+  var visibili=COMMESSE_3D.filter(function(c){return nascosti.indexOf(c.id)<0&&cancellate.indexOf(c.id)<0;});
   html+=visibili.map(function(c){
     return '<div style="display:flex;gap:8px;margin:8px 0"><button class="btn-primary btn-lg" style="flex:1" onclick="apriCommessa3D(\''+c.id+'\')">📁 '+c.nome+'</button>'
-      +(admin&&c.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+c.id+'\')">Cancella</button>':'')+'</div>';
+      +(admin?'<button class="btn-danger" onclick="cancellaCartellaCommessa(\''+c.id+'\')">Cancella</button>':'')+'</div>';
   }).join('');
   if(!visibili.length) html+='<p>Nessuna commessa 3D.</p>';
-  // Ripristina a scelta: un pulsante per ogni modello nascosto.
-  if(admin&&nascosti.length){
-    html+='<h3 style="margin:16px 0 6px">Modelli nascosti</h3>'+nascosti.map(function(id){
+  // Cartelle cancellate: solo admin, Ripristina una per una.
+  if(admin&&cancellate.length){
+    html+='<h3 style="margin:16px 0 6px">Cartelle cancellate</h3>'+cancellate.map(function(id){
+      var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0];
+      var nome=c?c.nome:id;
+      return '<div style="display:flex;gap:8px;margin:8px 0;align-items:center"><span style="flex:1">'+nome+'</span><button class="btn-primary" onclick="ripristinaCartellaCommessa(\''+id+'\')">Ripristina</button></div>';
+    }).join('');
+  }
+  // Ripristina a scelta: un pulsante per ogni modello nascosto
+  // (le cartelle cancellate stanno nella loro sezione qui sopra).
+  var modelliNascosti=nascosti.filter(function(id){return cancellate.indexOf(id)<0;});
+  if(admin&&modelliNascosti.length){
+    html+='<h3 style="margin:16px 0 6px">Modelli nascosti</h3>'+modelliNascosti.map(function(id){
       var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0];
       var nome=c?c.nome:id;
       return '<div style="display:flex;gap:8px;margin:8px 0;align-items:center"><span style="flex:1">'+nome+'</span><button class="btn-primary" onclick="ripristinaModello3D(\''+id+'\')">Ripristina</button></div>';
@@ -8761,7 +8775,44 @@ async function caricaModelli3D(){
   box.innerHTML=html;
 }
 
+// Cancella cartella commessa intera (2026-fix77): solo admin, con
+// conferma in-app. Nasconde la cartella a tutti salvando l'id in
+// dati/main, campo cartelleCommesseCancellate. NON cancella i file
+// veri (GLB/schemi) dal repository: libera spazio solo in app.
+async function cancellaCartellaCommessa(id){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
+  var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0];
+  var nome=c?c.nome:id;
+  if(!await confermaInApp('Cancellare la cartella '+nome+'? Sparisce per tutti (anche i dipendenti).'))return;
+  try{
+    var ref=db.collection('dati').doc('main');var doc=await ref.get();
+    var cancellate=(doc.exists&&doc.data().cartelleCommesseCancellate)||[];
+    if(cancellate.indexOf(id)<0)cancellate.push(id);
+    window._cartelleCancellate=cancellate;
+    await ref.set({cartelleCommesseCancellate:cancellate},{merge:true});
+  }catch(e){mostraAvviso('❌ Errore cancellazione: '+e.message);return;}
+  occhioEvento('cartella_commessa_cancellata', { commessa:nome });
+  mostraAvviso('✅ Cartella cancellata');
+  caricaModelli3D();
+}
+// Ripristina UNA cartella cancellata (2026-fix77): solo admin.
+async function ripristinaCartellaCommessa(id){
+  if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
+  var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0];
+  var nome=c?c.nome:id;
+  try{
+    var ref=db.collection('dati').doc('main');var doc=await ref.get();
+    var cancellate=(doc.exists&&doc.data().cartelleCommesseCancellate)||[];
+    cancellate=cancellate.filter(function(x){return x!==id;});
+    window._cartelleCancellate=cancellate;
+    await ref.set({cartelleCommesseCancellate:cancellate},{merge:true});
+  }catch(e){mostraAvviso('❌ Errore: '+e.message);return;}
+  occhioEvento('cartella_commessa_ripristinata', { commessa:nome });
+  caricaModelli3D();
+}
+
 function apriCommessa3D(id){
+  if((window._cartelleCancellate||[]).indexOf(id)>=0)return;
   var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0]; if(!c)return;
   _commessa3dCorrente=c;
   occhioEvento('apri_commessa3d', { commessa:c.nome });
@@ -8854,8 +8905,9 @@ function renderModificaCommessa(){
       +'<div style="display:flex;gap:8px;align-items:center"><input type="text" id="mod-nuova-ore" inputmode="decimal" placeholder="Ore (es. 1,5)" style="flex:1;box-sizing:border-box;margin:0">'
       +'<button class="btn-primary" style="margin:0;white-space:nowrap" onclick="aggiungiRigaModifica()">➕ Aggiungi</button></div></div>'
       +'<div style="margin-top:14px"><p>Gestione commessa:</p>'
-      +(_commessa3dCorrente.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+_commessa3dCorrente.id+'\')">Cancella 3D dalla lista</button> ':'')
-      +'<label class="btn-primary" style="cursor:pointer">Carica nuovo 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
+      +'<label class="btn-primary" style="cursor:pointer;margin:0 8px 8px 0">➕ Aggiungi 3D (GLB)<input type="file" accept=".glb" style="display:none" onchange="caricaFile3D(this)"></label>'
+      +'<label class="btn-primary" style="cursor:pointer;margin:0 8px 8px 0">➕ Aggiungi schema (PDF)<input type="file" accept=".pdf" style="display:none" onchange="caricaSchemaPdf(this)"></label>'
+      +(_commessa3dCorrente.src?'<button class="btn-danger" onclick="cancellaModello3D(\''+_commessa3dCorrente.id+'\')">Cancella 3D dalla lista</button>':'')
       +'</div>';
   }
   det.innerHTML=html;
