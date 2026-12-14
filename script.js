@@ -572,7 +572,7 @@ function dataISO(valore) {
 function tipoRegistrazione(r) {
   return String((r && r.tipo) || 'lavoro').trim().toLowerCase();
 }
-// Regola ore MEC-ROY (2026-fix60): niente minuti nei totali.
+// Regola ore MEC-ROY (2026-fix61): niente minuti nei totali.
 // Orario normale 08:00-12:00 e 13:00-17:00: senza flag
 // Straordinario, i minuti fuori da queste fasce non contano
 // (08:00-12:01 e 13:00-17:01 = 4 ore). Con flag Straordinario
@@ -5252,7 +5252,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     });
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix60',
+      creato_il: adesso.toISOString(), app: '2026-fix61',
       conteggi, collezioni
     }));
   } else if (tipo === 'dipendente') {
@@ -5265,7 +5265,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
       registrazioni.some(r => String(r.commessa_id) === String(c.id)));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix60',
+      creato_il: adesso.toISOString(), app: '2026-fix61',
       dipendente: profilo, registrazioni, richieste, commesse: commesseUsate
     }));
     conteggi.dipendente = 1;
@@ -5284,7 +5284,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
     root.folder('dati').file('registrazioni.json', backupJson(registrazioni));
     root.folder('dati').file('backup.json', backupJson({
       formato: 'mec-roy-backup', versione: 1, tipo,
-      creato_il: adesso.toISOString(), app: '2026-fix60',
+      creato_il: adesso.toISOString(), app: '2026-fix61',
       commesse: scelte, registrazioni
     }));
     conteggi.commesse = scelte.length;
@@ -5296,7 +5296,7 @@ function costruisciBackupZip(tipo, selezione, sorgente, ZipClass, adesso = new D
   root.file('README.txt',
     `MEC-ROY srls — Backup ${tipo}\n` +
     `Creato il: ${adesso.toLocaleString('it-IT')}\n` +
-    `Versione app: 2026-fix60\n` +
+    `Versione app: 2026-fix61\n` +
     `Conteggi: ${Object.entries(conteggi).map(([k, v]) => `${k}=${v}`).join(', ')}\n\n` +
     `Contenuto:\n` +
     `- dati/backup.json: dati strutturati per un futuro ripristino controllato.\n` +
@@ -7104,7 +7104,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix60';
+const APP_VERSION = '2026-fix61';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8544,4 +8544,17 @@ async function inviaNotificaManuale() {
     console.error('❌ Errore invio notifica manuale:', err);
     msgDiv.innerHTML = '<div class="error">❌ Errore: ' + nmEscapaHtml(err.message) + '</div>';
   }
+}
+
+function apriModello3D(src,nome){
+  var box=document.getElementById('modello3d-box');
+  box.innerHTML='<h3>'+nome+'</h3><p>Caricamento modello...</p>';
+  function mostra(){
+    box.innerHTML='<h3>'+nome+'</h3><model-viewer src="'+src+'" camera-controls touch-action="pan-y" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px"></model-viewer>';
+  }
+  if(window.customElements && customElements.get('model-viewer')){mostra();return;}
+  var sc=document.createElement('script');sc.type='module';
+  sc.src='https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js';
+  sc.onload=mostra;sc.onerror=function(){box.innerHTML='<p>Errore caricamento 3D. Controlla connessione.</p>';};
+  document.head.appendChild(sc);
 }
