@@ -6277,3 +6277,5 @@ body.dark-mode #main-page .dropdown-item:hover,body.dark-mode #main-page .dropdo
 /* Fix62: pulsante 3D leggibile */
 #tab-modelli3d{background:#00695C!important;color:#fff!important;border-color:#00695C!important}
 body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
+
+@media print{#panel-modelli3d{display:none!important}}
