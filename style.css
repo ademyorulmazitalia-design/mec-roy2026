@@ -6311,6 +6311,11 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 #viewer3d-stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #viewer3d-rot:fullscreen { width: 100%; height: 100%; background: #dfe9e6; }
 #viewer3d-rot:-webkit-full-screen { width: 100%; height: 100%; background: #dfe9e6; }
+/* 2026-fix82: in fullscreen vero stage e viewer riempiono tutto il
+   contenitore (niente riquadro centrale né bande bianche ai lati). */
+#viewer3d-rot:fullscreen #viewer3d-stage, #viewer3d-rot:-webkit-full-screen #viewer3d-stage { width: 100% !important; height: 100% !important; }
+#viewer3d-rot:fullscreen #viewer3d, #viewer3d-rot:-webkit-full-screen #viewer3d { width: 100% !important; height: 100% !important; border-radius: 0; background: #dfe9e6; }
+#viewer3d-rot:fullscreen canvas, #viewer3d-rot:-webkit-full-screen canvas { display: block; }
 #viewer3d-esci { display: none; position: absolute; top: 10px; right: 10px; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 #viewer3d-rot.fs #viewer3d-esci { display: block; }
 .dark-mode .assistente-box { background: #12352c; border-color: #1e4d3f; }

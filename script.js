@@ -7204,7 +7204,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix81';
+const APP_VERSION = '2026-fix82';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8703,7 +8703,7 @@ async function apriModello3D(src,nome){
     var renderer=new THREE.WebGLRenderer({antialias:true});window._renderer3d=renderer;renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
     renderer.setSize(el.clientWidth,el.clientHeight);el.appendChild(renderer.domElement);
     var scene=new THREE.Scene();scene.background=new THREE.Color(0xdfe9e6);
-    var camera=new THREE.PerspectiveCamera(45,el.clientWidth/el.clientHeight,0.1,1000);
+    var camera=new THREE.PerspectiveCamera(45,el.clientWidth/el.clientHeight,0.1,1000);window._camera3d=camera;
     scene.add(new THREE.HemisphereLight(0xffffff,0x445544,2.2));
     var dir=new THREE.DirectionalLight(0xffffff,2);dir.position.set(10,20,10);scene.add(dir);
     var loader=new GLTF.GLTFLoader();loader.setMeshoptDecoder(MESHO.MeshoptDecoder);
@@ -8715,7 +8715,7 @@ async function apriModello3D(src,nome){
     camera.position.set(c.x+r,c.y+r*0.7,c.z+r);camera.lookAt(c);
     var controls=new ORB.OrbitControls(camera,renderer.domElement);controls.target.copy(c);window._controls3d=controls;
     box.querySelector('p').remove();
-    window.addEventListener('resize',function(){var w=el.clientWidth,h=el.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);});
+    window.addEventListener('resize',function(){ _viewer3dResize(); });
     (function anim(){requestAnimationFrame(anim);controls.update();renderer.render(scene,camera);})();
   }catch(e){box.innerHTML='<p>Errore caricamento 3D: '+e.message+'</p>';}
 }
@@ -8728,19 +8728,43 @@ async function apriModello3D(src,nome){
 // (la rotazione CSS di fix80 invertiva i comandi touch): vedi
 // ruotaSchermo3D(). Il renderer viene ridimensionato via
 // _viewer3dLayout in entrambi i casi.
-function _viewer3dLayout(){
+// 2026-fix82: resize REALE del renderer. Causa del bug segnalato da
+// Adem (screenshot 15/12): in fix81 _viewer3dLayout misurava il wrapper
+// una sola volta, subito al fullscreenchange, quando la rotazione del
+// telefono non era ancora avvenuta: stage e canvas restavano con le
+// misure verticali, centrati in orizzontale, con bande bianche ai lati.
+// Ora _viewer3dResize legge le misure effettive del contenitore e
+// imposta renderer.setSize + camera.aspect in modo diretto, e
+// _viewer3dLayout la richiama anche con retry ritardati (la rotazione
+// non è istantanea), oltre che su fullscreenchange, orientationchange
+// e resize della finestra (rotazione fisica su iPhone, dove
+// orientation.lock non esiste).
+function _viewer3dResize(){
   var rot=document.getElementById('viewer3d-rot');
   var stage=document.getElementById('viewer3d-stage');
   if(!rot||!stage)return;
-  stage.style.width=rot.clientWidth+'px';
-  stage.style.height=rot.clientHeight+'px';
-  requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); });
+  var w=rot.clientWidth, h=rot.clientHeight;
+  var fsEl=document.fullscreenElement||document.webkitFullscreenElement;
+  if(fsEl===rot){ w=Math.max(w,window.innerWidth); h=Math.max(h,window.innerHeight); }
+  if(!w||!h)return;
+  stage.style.width=w+'px';
+  stage.style.height=h+'px';
+  var r=window._renderer3d, c=window._camera3d;
+  if(r&&c){ c.aspect=w/h; c.updateProjectionMatrix(); r.setSize(w,h); }
+}
+function _viewer3dLayout(){
+  _viewer3dResize();
+  if(window._viewer3dTimers)window._viewer3dTimers.forEach(clearTimeout);
+  window._viewer3dTimers=[100,300,700,1200].map(function(ms){ return setTimeout(_viewer3dResize,ms); });
 }
 // Al cambio di fullscreen vero (entrata/uscita, anche col tasto
 // indietro di sistema) il viewer va solo ridimensionato: nessun
 // messaggio, nessun alert.
 document.addEventListener('fullscreenchange',function(){ _viewer3dLayout(); });
 document.addEventListener('webkitfullscreenchange',function(){ _viewer3dLayout(); });
+window.addEventListener('orientationchange',function(){ _viewer3dLayout(); });
+window.addEventListener('resize',function(){ _viewer3dResize(); });
+if(screen.orientation&&screen.orientation.addEventListener){ try{ screen.orientation.addEventListener('change',function(){ _viewer3dLayout(); }); }catch(e){} }
 
 function schermoIntero3D(){
   var rot=document.getElementById('viewer3d-rot');
@@ -9377,7 +9401,7 @@ async function cancellaModello3D(id){
   caricaModelli3D();
 }
 async function ruotaSchermo3D(){
-  // 2026-fix81: Orizzontale = rotazione VERA del telefono (scelta di
+  // 2026-fix82: Orizzontale = rotazione VERA del telefono (scelta di
   // Adem): fullscreen vero sul viewer + blocco orizzontale. Il toast
   // di sistema Android che compare è accettato. La rotazione CSS di
   // fix80 è stata tolta: invertiva i comandi touch.
