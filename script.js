@@ -1949,6 +1949,10 @@ function showTab(tab) {
     if (annoInput && !annoInput.value) annoInput.value = adesso.getFullYear();
     caricaCalendario();
   }
+
+  // 2026-fix83: registra la sezione per il tasto Indietro di
+  // sistema (vedi gestore navigazione prima del FIX #11).
+  _navNotaTab(tab);
 }
 
 // ============================================
@@ -6650,6 +6654,84 @@ async function salvaProtocolloModale() {
 }
 
 // ============================================
+// ✅ FIX83 (2026-fix83): TASTO INDIETRO DI SISTEMA
+// Il tasto Indietro/gesture Android non deve MAI far uscire
+// dall'app (decisione di Adem, 15/12/2026): per uscire c'è il
+// pulsante Home del telefono. Causa del bug: la pagina 3D non
+// usava la cronologia e l'unico gestore popstate era quello di
+// Numeri Mancanti (FIX #11, qui sotto), attivo solo in quella
+// sezione: ovunque altrove Indietro tornava alla voce di
+// cronologia precedente e usciva dall'app installata.
+// Tecnica: una voce "sentinella" resta sempre in cima alla
+// cronologia; a ogni popstate facciamo UN passo indietro
+// DENTRO l'app e rimettiamo la sentinella, così la cronologia
+// non si svuota mai e l'app non si chiude.
+// - Pagina 3D aperta: un livello alla volta (vedi pila _p3dPila).
+// - Numeri Mancanti dentro commessa/cartella/popup: ci pensa il
+//   gestore NM qui sotto; questo listener è registrato PRIMA,
+//   quindi legge _nmHistoryState prima che quello lo aggiorni.
+// - Altre sezioni: sezione precedente visitata, poi schermata
+//   principale (admin: Calendario; dipendenti: Registra Ore).
+// - Schermata principale: Indietro non fa nulla, resta in app.
+// ============================================
+let _navTabStack = [];
+let _navTabCorrente = null;
+let _navTornaInCorso = false;
+
+function _navHomeTab() {
+  return (utenteCorrente && utenteCorrente.ruolo === 'admin') ? 'calendario' : 'registra';
+}
+function _navMettiSentinella() {
+  try { history.pushState({ mecroyNav: 'sentinella' }, ''); } catch (e) {}
+}
+function _navNotaTab(tab) {
+  // showTab rimette sempre Numeri Mancanti alla sua schermata
+  // base: allinea anche lo stato usato dal gestore NM.
+  if (tab === 'numeri-mancanti') window._nmHistoryState = 'commesse';
+  if (_navTornaInCorso) { _navTabCorrente = tab; return; }
+  if (_navTabCorrente && _navTabCorrente !== tab) {
+    if (_navTabStack[_navTabStack.length - 1] !== _navTabCorrente) _navTabStack.push(_navTabCorrente);
+    if (_navTabStack.length > 30) _navTabStack.shift();
+  }
+  _navTabCorrente = tab;
+}
+function _navVaiTab(tab) {
+  _navTornaInCorso = true;
+  try { showTab(tab); } catch (e) {}
+  _navTornaInCorso = false;
+  _navTabCorrente = tab;
+}
+function _navIndietroTab() {
+  const attiva = (typeof pannelloAttivo === 'function') ? pannelloAttivo() : null;
+  while (_navTabStack.length) {
+    const prev = _navTabStack.pop();
+    if (prev && prev !== attiva && document.getElementById('panel-' + prev)) { _navVaiTab(prev); return; }
+  }
+  const home = _navHomeTab();
+  if (attiva && attiva !== home) { _navVaiTab(home); return; }
+  // Già alla schermata principale: resta nell'app, nessuna uscita.
+}
+window.addEventListener('popstate', function () {
+  // Pagina 3D aperta sopra le sezioni: un livello alla volta.
+  if (typeof _pagina3dAperta === 'function' && _pagina3dAperta()) {
+    indietroPagina3D();
+    _navMettiSentinella();
+    return;
+  }
+  // Numeri Mancanti dentro commessa/cartella/popup: gestisce il
+  // listener NM registrato dopo (FIX #11); qui solo sentinella.
+  const panelNM = document.getElementById('panel-numeri-mancanti');
+  if (panelNM && panelNM.classList.contains('active')
+      && window._nmHistoryState && window._nmHistoryState !== 'commesse') {
+    _navMettiSentinella();
+    return;
+  }
+  _navIndietroTab();
+  _navMettiSentinella();
+}, false);
+_navMettiSentinella();
+
+// ============================================
 // ✅ FIX #11: HISTORY PULITA
 // ============================================
 function nmPushHistory(state) {
@@ -7204,7 +7286,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix82';
+const APP_VERSION = '2026-fix83';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8685,6 +8767,13 @@ async function inviaNotificaManuale() {
 }
 
 async function apriModello3D(src,nome){
+  // 2026-fix83: Indietro dal modello torna alla home della
+  // commessa (3D/Schema/Modifica), non all'elenco cartelle.
+  const commessaVista=_commessa3dCorrente;
+  _p3dSpingi(function(){
+    _p3dSpegniViewer();
+    if(commessaVista) apriCommessa3D(commessaVista.id);
+  });
   occhioEvento('click_3d', { modello: nome });
   if(window._renderer3d){try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null;}
   var box=document.getElementById('pagina3d-body')||document.getElementById('modello3d-box');
@@ -9097,6 +9186,33 @@ const SCHEMA_CC1899_MOTORI = [
 ];
 let _commessa3dCorrente = null;
 
+// Pila dei livelli interni alla pagina 3D (2026-fix83): ogni
+// apertura profonda (modello, schema, zona, modifica, modifica
+// riga) spinge il modo di tornare alla vista precedente. Il
+// pulsante Indietro in app e il tasto Indietro di sistema
+// salgono di UN livello alla volta; solo dalla home della
+// commessa (pila vuota) Indietro chiude la pagina e torna
+// all'elenco delle cartelle commessa.
+let _p3dPila = [];
+function _pagina3dAperta(){
+  const pag=document.getElementById('pagina3d');
+  return !!(pag && pag.style.display !== 'none');
+}
+function _p3dSpingi(ripristina){ _p3dPila.push(ripristina); }
+function _p3dSpegniViewer(){
+  window._viewer3dEspanso=false; window._viewer3dRuotato=false;
+  if(window._renderer3d){ try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null; }
+  if(document.fullscreenElement && document.exitFullscreen){ try{ document.exitFullscreen(); }catch(e){} }
+}
+function indietroPagina3D(){
+  if(_p3dPila.length){
+    const ripristina=_p3dPila.pop();
+    try{ ripristina(); }catch(e){}
+    return;
+  }
+  chiudiPagina3D();
+}
+
 function apriPagina3D(titolo){
   const pag=document.getElementById('pagina3d'); if(!pag) return;
   document.getElementById('pagina3d-titolo').textContent = titolo||'';
@@ -9106,6 +9222,7 @@ function apriPagina3D(titolo){
 }
 function chiudiPagina3D(){
   const pag=document.getElementById('pagina3d'); if(!pag) return;
+  _p3dPila=[];
   window._viewer3dEspanso=false; window._viewer3dRuotato=false;
   pag.style.display='none';
   document.body.style.overflow='';
@@ -9200,6 +9317,7 @@ function apriCommessa3D(id){
   if((window._cartelleCancellate||[]).indexOf(id)>=0)return;
   var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0]; if(!c)return;
   _commessa3dCorrente=c;
+  _p3dPila=[];
   occhioEvento('apri_commessa3d', { commessa:c.nome });
   apriPagina3D(c.nome);
   var body=document.getElementById('pagina3d-body');
@@ -9254,6 +9372,8 @@ function _modificheRighe(){
 
 async function mostraModificaCommessa(){
   var det=document.getElementById('commessa3d-dettaglio'); if(!det||!_commessa3dCorrente)return;
+  // 2026-fix83: Indietro da Modifica torna alla home commessa.
+  _p3dSpingi(function(){ det.innerHTML=''; });
   det.innerHTML='<h3>Modifica · '+nmEscapaHtml(_commessa3dCorrente.nome)+'</h3><p class="subtitle">Caricamento lavori...</p>';
   await _modificheCarica();
   renderModificaCommessa();
@@ -9318,6 +9438,8 @@ async function aggiungiRigaModifica(){
 function modificaRigaModifica(rigaId){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
   var det=document.getElementById('commessa3d-dettaglio'); if(!det)return;
+  // 2026-fix83: Indietro dalla modifica riga torna all'elenco righe.
+  _p3dSpingi(function(){ renderModificaCommessa(); });
   var r=_modificheRighe().filter(function(x){return x.id===rigaId;})[0]; if(!r)return;
   det.innerHTML='<h3>Modifica riga · '+nmEscapaHtml(_commessa3dCorrente.nome)+'</h3>'
     +'<input type="text" id="mod-edit-desc" value="'+nmEscapaHtml(r.desc||'')+'" style="width:100%;box-sizing:border-box;margin:0 0 8px">'
@@ -9366,8 +9488,10 @@ function caricaSchemaPdf(input){
   occhioEvento('carica_schema_tentativo', { file:f.name, mb:Math.round(f.size/1048576*10)/10 });
 }
 
-function mostraSchemaCommessa(){
+function mostraSchemaCommessa(saltaPila){
   var det=document.getElementById('commessa3d-dettaglio'); if(!det)return;
+  // 2026-fix83: Indietro dallo Schema torna alla home commessa.
+  if(!saltaPila) _p3dSpingi(function(){ det.innerHTML=''; });
   occhioEvento('apri_schema', { commessa:_commessa3dCorrente?_commessa3dCorrente.nome:'' });
   var motoriHtml='<div style="background:#e8f5ec;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px"><strong>Motori nello schema: '+SCHEMA_CC1899_MOTORI.reduce(function(a,z){return a+z.motori.length;},0)+'</strong>'
     +SCHEMA_CC1899_MOTORI.map(function(z){return '<div style="margin-top:6px"><strong>'+z.zona+':</strong> '+z.motori.join(', ')+'</div>';}).join('')
@@ -9379,6 +9503,8 @@ function mostraSchemaCommessa(){
 
 function apriZonaSchema(zonaId, zonaNome, pagine){
   var box=document.getElementById('schema-zona-box'); if(!box)return;
+  // 2026-fix83: Indietro dalla zona torna all'elenco zone.
+  _p3dSpingi(function(){ mostraSchemaCommessa(true); });
   occhioEvento('apri_zona_schema', { zona:zonaId });
   var imgs='';
   for(var i=1;i<=pagine;i++){
