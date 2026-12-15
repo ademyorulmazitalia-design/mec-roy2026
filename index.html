@@ -341,11 +341,22 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
       var appA = document.getElementById('app-foto-a'), appB = document.getElementById('app-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix79'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix84'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
         if (!foto.length) return;
+        // 2026-fix84: le altre foto arrivano in sottofondo (file separato)
+        // e si aggiungono alla rotazione appena pronte; la prima foto si
+        // vede subito senza aspettare tutte le immagini.
+        var extra = document.createElement('script');
+        extra.src = 'login-foto-2.js?v=2026-fix84'; extra.async = true;
+        extra.onload = function () {
+          var altre = (window.MECROY_LOGIN_FOTO_2 || []).slice();
+          for (var x = altre.length - 1; x > 0; x--) { var y = Math.floor(Math.random() * (x + 1)); var z = altre[x]; altre[x] = altre[y]; altre[y] = z; }
+          for (var k = 0; k < altre.length; k++) foto.push(altre[k]);
+        };
+        document.head.appendChild(extra);
         var indice = 0, corrente = a, prossima = b;
         corrente.src = foto[0]; corrente.classList.add('attiva');
         var appCorrente = appA, appProssima = appB;
