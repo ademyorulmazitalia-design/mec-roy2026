@@ -31,7 +31,19 @@ const firebaseConfig = {
   measurementId: "G-1WHW3Z3RT6"
 };
 
-firebase.initializeApp(firebaseConfig);
+// Se la libreria Firebase non è arrivata (offline al primissimo
+// avvio, cache del browser svuotata), script.js NON deve morire su
+// "firebase is not defined": _firebaseDisponibile=false e all'avvio
+// mostriamo il login con un messaggio chiaro (2026-fix79). Con il
+// service worker fix79 le librerie stanno in cache e offline
+// arrivano comunque.
+let _firebaseDisponibile = false;
+try {
+  if (typeof window.firebase === 'object' && typeof firebase.initializeApp === 'function') {
+    firebase.initializeApp(firebaseConfig);
+    _firebaseDisponibile = true;
+  }
+} catch (e) { console.warn('⚠️ Firebase non inizializzato:', e); }
 
 // ============================================
 // CARICAMENTO ON-DEMAND DELLE LIBRERIE PESANTI
@@ -113,8 +125,8 @@ function caricaLibrerieLazy(chiavi) {
   return Promise.all(chiavi.map(caricaLibreriaLazy));
 }
 
-const db = firebase.firestore();
-const auth = (typeof firebase.auth === 'function') ? firebase.auth() : null;
+const db = _firebaseDisponibile ? firebase.firestore() : null;
+const auth = (_firebaseDisponibile && typeof firebase.auth === 'function') ? firebase.auth() : null;
 
 // ============================================
 // FIREBASE AUTHENTICATION (login con nome utente)
@@ -298,10 +310,23 @@ function pulisciCredenzialiLegacyLocali() {
 pulisciCredenzialiLegacyLocali();
 
 // ✅ Nuova sintassi Firebase v10 (rimuove l'avviso di deprecazione)
-db.settings({
-  cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED,
-  ignoreUndefinedProperties: true
-});
+if (db) {
+  db.settings({
+    cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED,
+    ignoreUndefinedProperties: true
+  });
+  // Persistenza offline Firestore (2026-fix79): profilo e dati
+  // restano in IndexedDB sul telefono, così chi ha già fatto login
+  // entra e legge i dati salvati anche senza internet; le scritture
+  // fatte offline partono da sole al ritorno della rete. Errori
+  // noti e non bloccanti: 'failed-precondition' (più schede senza
+  // sincronizzazione) e 'unimplemented' (browser senza IndexedDB):
+  // in quei casi l'app continua come prima, con la cache di avvio.
+  try {
+    db.enablePersistence({ synchronizeTabs: true })
+      .catch(err => console.warn('⚠️ Persistenza offline non attiva:', err && err.code));
+  } catch (e) { console.warn('⚠️ Persistenza offline non attiva:', e); }
+}
 
 // ============================================
 // VARIABILI GLOBALI
@@ -1204,6 +1229,9 @@ function leggiCacheAvvio() {
 function mostraStatoAggiornamento(testo, errore = false) {
   const el = document.getElementById('stato-aggiornamento');
   if (!el) return;
+  // Offline l'indicatore "dati salvati sul telefono" resta visibile:
+  // una pulizia generica non deve nasconderlo (2026-fix79).
+  if (!testo && _indicatoreOfflineAttivo && navigator.onLine === false) return;
   clearTimeout(_timerIndicatoreAggiornamento);
   _timerIndicatoreAggiornamento = null;
   if (!testo) {
@@ -1224,6 +1252,32 @@ function mostraStatoAggiornamento(testo, errore = false) {
     mostra();
   }
 }
+// Indicatore offline discreto (2026-fix79): chi entra senza rete
+// deve sapere che sta vedendo i dati salvati sul telefono, non dati
+// aggiornati. Riusa la pillola di stato esistente; sparisce da solo
+// quando la connessione torna.
+let _indicatoreOfflineAttivo = false;
+function aggiornaIndicatoreOffline() {
+  document.documentElement.classList.toggle('offline-boot', navigator.onLine === false);
+  const el = document.getElementById('stato-aggiornamento');
+  if (!el) return;
+  if (utenteCorrente && navigator.onLine === false) {
+    _indicatoreOfflineAttivo = true;
+    clearTimeout(_timerIndicatoreAggiornamento);
+    _timerIndicatoreAggiornamento = null;
+    el.classList.remove('errore');
+    if (el.textContent !== '📴 Sei offline: dati salvati sul telefono') {
+      el.textContent = '📴 Sei offline: dati salvati sul telefono';
+    }
+    if (el.style.display !== 'block') el.style.display = 'block';
+  } else if (_indicatoreOfflineAttivo) {
+    _indicatoreOfflineAttivo = false;
+    mostraStatoAggiornamento(null);
+  }
+}
+window.addEventListener('online', aggiornaIndicatoreOffline);
+window.addEventListener('offline', aggiornaIndicatoreOffline);
+
 function pannelloAttivo() {
   const panel = document.querySelector('.panel.active');
   return panel ? panel.id.replace('panel-', '') : null;
@@ -1347,7 +1401,8 @@ function entraDaCacheAvvio() {
   _avvioDaCache = true;
   _sessioneConfermata = false;
   configuraEMostraMain(cache.profilo);
-  mostraStatoAggiornamento('↻ Aggiornamento…');
+  if (navigator.onLine === false) aggiornaIndicatoreOffline();
+  else mostraStatoAggiornamento('↻ Aggiornamento…');
   return true;
 }
 
@@ -1386,9 +1441,13 @@ async function entraInApp(profilo, opzioni = {}) {
     occhioSvuotaLocale();
     avviaRetryCodaOffline();
     _avvioDaCache = false;
-    if (freschi) {
+    if (freschi) salvaCacheAvvio();
+    if (navigator.onLine === false) {
+      // Entrata offline riuscita: indicatore discreto, niente
+      // allarme rosso: i dati sono quelli salvati sul telefono.
+      aggiornaIndicatoreOffline();
+    } else if (freschi) {
       mostraStatoAggiornamento(null);
-      salvaCacheAvvio();
     } else {
       // Dati non aggiornati: detto chiaramente, mai mascherati.
       mostraStatoAggiornamento('⚠️ Dati non aggiornati: controlla la connessione', true);
@@ -1470,6 +1529,17 @@ async function login(event) {
   try {
     if (!username || !password) {
       mostraErroreLogin(t('auth_errore_credenziali'));
+      return;
+    }
+    if (navigator.onLine === false) {
+      // Il login con password richiede la rete (Auth verifica le
+      // credenziali sul server). Chi ha già una sessione attiva non
+      // passa di qui: rientra da solo all'apertura (2026-fix79).
+      const maiEntrato = localStorage.getItem('ricordami_attivo') !== 'true'
+        && !leggiSessione() && !leggiCacheAvvio();
+      mostraErroreLogin(maiEntrato
+        ? 'Senza internet: per il primo accesso serve la connessione'
+        : '📴 Sei offline: il login con password richiede la connessione');
       return;
     }
     if (!auth) {
@@ -7134,7 +7204,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix78';
+const APP_VERSION = '2026-fix79';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -7843,7 +7913,26 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
       if (typeof aggiornaUILoginBiometrico === 'function') aggiornaUILoginBiometrico();
       return;
     }
-    const profiloPulito = await sincronizzaProfiloAuth(profilo, user);
+    let profiloPulito;
+    if (navigator.onLine === false) {
+      // Offline NON aspettare la scrittura di sincronizzazione:
+      // Firestore la conferma solo con la rete e l'ingresso
+      // resterebbe bloccato. La sincronizzazione parte lo stesso
+      // (la persistenza la mette in coda) e l'ingresso usa i dati
+      // del profilo letto dalla cache locale (2026-fix79).
+      if (profilo.authUid && profilo.authUid !== user.uid) {
+        const err = new Error(t('auth_errore_credenziali'));
+        err.code = 'auth/invalid-credential';
+        throw err;
+      }
+      profiloPulito = profiloSenzaPassword(profilo);
+      profiloPulito.authUid = user.uid;
+      profiloPulito.authEmail = user.email;
+      profiloPulito.authMigrato = true;
+      sincronizzaProfiloAuth(profilo, user).catch(() => {});
+    } else {
+      profiloPulito = await sincronizzaProfiloAuth(profilo, user);
+    }
     const entrato = await entraInApp(profiloPulito, { benvenuto: false });
     if (!entrato && !utenteCorrente) throw new Error(t('auth_errore_rete'));
   } catch (err) {
@@ -7864,7 +7953,8 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
       return;
     }
     if (_avvioDaCache) {
-      mostraStatoAggiornamento('⚠️ Dati non aggiornati: controlla la connessione', true);
+      if (navigator.onLine === false) aggiornaIndicatoreOffline();
+      else mostraStatoAggiornamento('⚠️ Dati non aggiornati: controlla la connessione', true);
     }
     if (tentativo < 3 && auth && auth.currentUser && (!utenteCorrente || _avvioDaCache)) {
       // Errore transitorio (rete/profilo): riprova senza chiedere la
@@ -7876,7 +7966,11 @@ async function ripristinaSessioneAuth(user, tentativo = 0) {
     }
     if (!_avvioDaCache) {
       mostraSchermataLogin();
-      mostraErroreLogin(messaggioErroreAuth(err));
+      // Offline senza sessione/dati salvati: messaggio chiaro, non
+      // un errore tecnico (2026-fix79).
+      mostraErroreLogin(navigator.onLine === false
+        ? 'Senza internet: per il primo accesso serve la connessione'
+        : messaggioErroreAuth(err));
     }
   } finally {
     _ripristinoInCorso = false;
@@ -8041,6 +8135,20 @@ document.addEventListener('DOMContentLoaded', function () {
   // "Caricamento…" finché entraInApp mostra la main già pronta
   // (o mostraSchermataLogin se il ripristino fallisce).
   const loginPage = document.getElementById('login-page');
+  if (!_firebaseDisponibile) {
+    // Librerie Firebase non arrivate (offline al primissimo avvio o
+    // cache browser svuotata): niente pagina morta. Login visibile
+    // con messaggio chiaro e ricarica automatica al ritorno rete.
+    document.documentElement.classList.remove('sessione-probabile');
+    if (loginPage) loginPage.style.display = 'block';
+    document.getElementById('main-page').style.display = 'none';
+    mostraErroreLogin(navigator.onLine === false
+      ? 'Senza internet: per il primo accesso serve la connessione'
+      : '⚠️ Librerie non caricate: controlla la connessione e ricarica la pagina');
+    window.addEventListener('online', () => location.reload());
+    return;
+  }
+
   // Avvio immediato: se c'è la cache dell'ultima sessione confermata
   // (Ricordami, niente impronta), la main compare subito già
   // configurata; Auth e dati freschi si aggiornano in sottofondo.

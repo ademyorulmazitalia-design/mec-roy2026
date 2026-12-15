@@ -26,6 +26,10 @@
     #stato-aggiornamento{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:9999;background:rgba(0,59,51,.92);color:#fff;font-size:.78em;font-weight:600;padding:6px 12px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap;min-width:168px;text-align:center;font-variant-numeric:tabular-nums}
     #stato-aggiornamento.errore{background:rgba(140,35,45,.94)}
     #caricamento-iniziale{display:none;text-align:center;padding:60px 20px;color:#00695C;font-weight:600}
+    /* Avviso offline sul login (2026-fix79): visibile solo quando
+       l'avvio avviene senza connessione (classe offline-boot). */
+    #avviso-offline-login{display:none}
+    html.offline-boot #avviso-offline-login{display:block!important}
     /* !important: deve vincere anche sullo style inline impostato da JS */
     html.sessione-probabile #login-page{display:none!important}
     html.sessione-probabile #caricamento-iniziale{display:block!important}
@@ -189,7 +193,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
   <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
 
-  <link rel="manifest" href="manifest.json?v=2026-fix78" />
+  <link rel="manifest" href="manifest.json?v=2026-fix79" />
   <meta name="theme-color" content="#00695C" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -199,10 +203,10 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
 
   <!-- CSS completo e icone: caricamento asincrono, non bloccano il
        primo disegno (il login è già coperto dal CSS critico sopra). -->
-  <link rel="preload" href="style.css?v=2026-fix78" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <link rel="preload" href="style.css?v=2026-fix79" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript>
-    <link rel="stylesheet" href="style.css?v=2026-fix78" />
+    <link rel="stylesheet" href="style.css?v=2026-fix79" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   </noscript>
 
@@ -213,12 +217,15 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
-  <script defer src="lingue.js?v=2026-fix78"></script>
+  <script defer src="lingue.js?v=2026-fix79"></script>
   <script>
     // Se sul dispositivo c'è una sessione ricordata (senza impronta),
     // mostra un breve "Caricamento..." invece di far lampeggiare il
     // login prima dell'ingresso automatico.
     try {
+      // Avvio senza connessione: mostra subito l'avviso offline sul
+      // login (script.js lo aggiorna agli eventi online/offline).
+      if (!navigator.onLine) document.documentElement.classList.add('offline-boot');
       var _u = localStorage.getItem('utente_loggato');
       var _bio = _u && localStorage.getItem('bio_credentials_' + _u);
       // Tema salvato dell'ultimo utente: subito, prima del disegno.
@@ -319,6 +326,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
       <div id="installa-ios-istruzioni" class="installa-ios" style="display:none;" data-i18n="installa_ios">Per installare su iPhone: tocca Condividi, poi “Aggiungi alla schermata Home”.</div>
 
       <div id="errore" style="color:red;display:none;margin-top:10px;text-align:center;" data-i18n="login_errore">Credenziali errate</div>
+      <div id="avviso-offline-login" style="display:none;margin-top:10px;text-align:center;color:#7a5200;background:#fff4d6;border:1px solid #e3c878;border-radius:10px;padding:8px 10px;font-size:.9em;">📴 Senza internet: per il primo accesso serve la connessione. Se hai già fatto accesso su questo telefono, l'app entra da sola con i dati salvati sul telefono.</div>
       <div id="errore-bio" style="color:#d32f2f;display:none;margin-top:10px;text-align:center;font-size:0.9em;"></div>
       <div class="login-footer">Cablaggio impianti industriali</div>
     </div>
@@ -333,7 +341,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
       var appA = document.getElementById('app-foto-a'), appB = document.getElementById('app-foto-b');
       if (!a || !b) return;
       var script = document.createElement('script');
-      script.src = 'login-foto.js?v=2026-fix78'; script.async = true;
+      script.src = 'login-foto.js?v=2026-fix79'; script.async = true;
       script.onload = function () {
         var foto = (window.MECROY_LOGIN_FOTO || []).slice();
         for (var i = foto.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = foto[i]; foto[i] = foto[j]; foto[j] = t; }
@@ -480,7 +488,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
       <div id="modello3d-box" style="margin-top:14px"></div>
     </div>
 
-    <!-- ASSISTENTE IN-APP: visibile SOLO all'admin (2026-fix78) -->
+    <!-- ASSISTENTE IN-APP: visibile SOLO all'admin (2026-fix79) -->
     <div id="panel-assistente" class="panel">
       <h2><i class="fas fa-robot"></i> Assistente</h2>
       <p class="subtitle">Solo admin: cosa succede nell'app, in tempo reale.</p>
@@ -1608,7 +1616,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <div id="pagina3d-body" style="padding:10px"></div>
 </div>
 
-<script defer src="script.js?v=2026-fix78"></script>
+<script defer src="script.js?v=2026-fix79"></script>
 
 </body>
 </html>

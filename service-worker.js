@@ -3,19 +3,36 @@
 // Solo cache. Le notifiche sono gestite da firebase-messaging-sw.js
 // ============================================
 
-const CACHE_NAME = 'mecroy-cache-v87-fix78';
+const CACHE_NAME = 'mecroy-cache-v88-fix79';
+
+// Librerie CDN versionate (SDK Firebase, Font Awesome): senza di
+// loro script.js non trova "firebase" e l'app non parte nemmeno
+// offline (2026-fix79). Sono file immutabili con versione nell'URL:
+// cache-first con aggiornamento in sottofondo. Le API Firebase
+// (Firestore, Auth, token) NON passano mai dalla cache.
+const CDN_PRECACHE = [
+  'https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/10.4.0/firebase-auth-compat.js',
+  'https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
+];
+function isCDNStatico(url) {
+  return url.startsWith('https://www.gstatic.com/firebasejs/')
+    || url.startsWith('https://fonts.gstatic.com/')
+    || url.startsWith('https://cdnjs.cloudflare.com/ajax/libs/');
+}
 
 // File da mettere in cache (per funzionamento offline)
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-fix78',
-  './script.js?v=2026-fix78',
-  './lingue.js?v=2026-fix78',
+  './style.css?v=2026-fix79',
+  './script.js?v=2026-fix79',
+  './lingue.js?v=2026-fix79',
   './manifest.json',
   './images/logo-glossy.svg',
   './images/logo-icon.svg',
-  './login-foto.js?v=2026-fix78'
+  './login-foto.js?v=2026-fix79'
 ];
 
 // ============================================
@@ -27,7 +44,12 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       console.log('📦 Service Worker: cache aperta');
-      return cache.addAll(FILES_TO_CACHE);
+      return cache.addAll(FILES_TO_CACHE).then(() =>
+        // Precarico CDN best-effort: se una fallisce, la copia in
+        // cache la farà comunque il gestore fetch alla prima
+        // apertura online dell'app.
+        Promise.all(CDN_PRECACHE.map(u => cache.add(u).catch(() => {})))
+      );
     }).then(() => {
       console.log('✅ Service Worker: installato');
       return self.skipWaiting();
@@ -62,11 +84,28 @@ self.addEventListener('activate', (event) => {
 // FETCH - STRATEGIA "NETWORK FIRST"
 // ============================================
 self.addEventListener('fetch', (event) => {
-  // Non gestire richieste a Firebase
-  if (event.request.url.includes('firebase') || 
+  // Librerie CDN statiche: prima la cache (così l'app parte anche
+  // offline), rete in sottofondo per aggiornarle (2026-fix79).
+  if (isCDNStatico(event.request.url)) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        const rete = fetch(event.request).then((response) => {
+          if (response && (response.status === 200 || response.type === 'opaque')) {
+            const copia = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia));
+          }
+          return response;
+        }).catch(() => cached);
+        return cached || rete;
+      })
+    );
+    return;
+  }
+
+  // Non gestire richieste alle API Firebase (dati/Auth sempre veri)
+  if (event.request.url.includes('firebase') ||
       event.request.url.includes('googleapis') ||
-      event.request.url.includes('gstatic') ||
-      event.request.url.includes('cdnjs')) {
+      event.request.url.includes('gstatic')) {
     return;
   }
   
