@@ -26,8 +26,8 @@ function isCDNStatico(url) {
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-fix82',
-  './script.js?v=2026-fix83',
+  './style.css?v=2026-fix84',
+  './script.js?v=2026-fix84',
   './lingue.js?v=2026-fix79',
   './manifest.json',
   './images/logo-glossy.svg',

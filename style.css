@@ -6318,6 +6318,7 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 #viewer3d-rot:fullscreen canvas, #viewer3d-rot:-webkit-full-screen canvas { display: block; }
 #viewer3d-esci { display: none; position: absolute; top: 10px; right: 10px; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 #viewer3d-rot.fs #viewer3d-esci { display: block; }
+#viewer3d-rot:fullscreen #viewer3d-esci, #viewer3d-rot:-webkit-full-screen #viewer3d-esci { display: block; }
 .dark-mode .assistente-box { background: #12352c; border-color: #1e4d3f; }
 .dark-mode .assistente-box h3, .dark-mode .assistente-sottotitolo { color: #7fe3b1; }
 .dark-mode .assistente-riga, .dark-mode .assistente-switch { border-bottom-color: #1e4d3f; }

@@ -7286,7 +7286,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix83';
+const APP_VERSION = '2026-fix84';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8778,10 +8778,10 @@ async function apriModello3D(src,nome){
   if(window._renderer3d){try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null;}
   var box=document.getElementById('pagina3d-body')||document.getElementById('modello3d-box');
   window._viewer3dEspanso=false; window._viewer3dRuotato=false;
-  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button> <button class="btn-primary" onclick="ruotaSchermo3D()" style="margin:8px 0">Orizzontale</button><p>Caricamento modello...</p>'
+  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="giraEIngrandisci3D()" style="margin:8px 0">⛶ Gira e ingrandisci</button> <button class="btn-primary" onclick="centra3D()" style="margin:8px 0">🎯 Centra</button><p>Caricamento modello...</p>'
     +'<div id="viewer3d-rot"><div id="viewer3d-stage" style="width:100%;height:100%">'
     +'<div id="viewer3d" style="width:100%;height:100%;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>'
-    +'<button id="viewer3d-esci" class="btn-primary" onclick="schermoIntero3D()">✕ Esci</button>'
+    +'<button id="viewer3d-esci" class="btn-primary" onclick="esciViewer3D()">✕ Esci</button>'
     +'</div></div>';
   try{
     var THREE=await import('https://unpkg.com/three@0.160.0/build/three.module.js');
@@ -8803,6 +8803,7 @@ async function apriModello3D(src,nome){
     var r=Math.max(size.x,size.y,size.z);
     camera.position.set(c.x+r,c.y+r*0.7,c.z+r);camera.lookAt(c);
     var controls=new ORB.OrbitControls(camera,renderer.domElement);controls.target.copy(c);window._controls3d=controls;
+    window._camera3dHome={pos:camera.position.clone(),tgt:c.clone()};
     box.querySelector('p').remove();
     window.addEventListener('resize',function(){ _viewer3dResize(); });
     (function anim(){requestAnimationFrame(anim);controls.update();renderer.render(scene,camera);})();
@@ -8861,6 +8862,36 @@ function schermoIntero3D(){
   window._viewer3dEspanso=!window._viewer3dEspanso;
   rot.classList.toggle('fs', !!window._viewer3dEspanso);
   _viewer3dLayout();
+}
+
+// 2026-fix84 (proposta P4 approvata da Adem): UN solo pulsante
+// "Gira e ingrandisci" = fullscreen vero + blocco orizzontale +
+// resize corretto (meccanismo fix81/fix82 di ruotaSchermo3D).
+// Secondo tocco, tasto Indietro di sistema o "✕ Esci" tornano
+// alla vista normale. Meccanismo di entrata/uscita identico a
+// fix81+fix83 (gia' in uso): la navigazione Indietro non cambia.
+async function giraEIngrandisci3D(){
+  try{ if(typeof occhioEvento==='function')occhioEvento('gira_ingrandisci_3d',{}); }catch(e){}
+  await ruotaSchermo3D();
+}
+function centra3D(){
+  var cam=window._camera3d, ctl=window._controls3d, home=window._camera3dHome;
+  if(!cam||!ctl||!home)return;
+  cam.position.copy(home.pos);
+  ctl.target.copy(home.tgt);
+  ctl.update();
+  try{ if(typeof occhioEvento==='function')occhioEvento('centra_3d',{}); }catch(e){}
+}
+async function esciViewer3D(){
+  var inFs=document.fullscreenElement||document.webkitFullscreenElement;
+  if(inFs){
+    try{ if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock(); }catch(e){}
+    try{ if(document.exitFullscreen)await document.exitFullscreen(); else if(document.webkitExitFullscreen)document.webkitExitFullscreen(); }catch(e){}
+    _viewer3dLayout();
+    return;
+  }
+  var rot=document.getElementById('viewer3d-rot');
+  if(rot&&rot.classList.contains('fs')) schermoIntero3D();
 }
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
@@ -9496,12 +9527,91 @@ function mostraSchemaCommessa(saltaPila){
   var motoriHtml='<div style="background:#e8f5ec;border:2px solid #1b7a3e;border-radius:14px;padding:12px;margin:0 0 12px"><strong>Motori nello schema: '+SCHEMA_CC1899_MOTORI.reduce(function(a,z){return a+z.motori.length;},0)+'</strong>'
     +SCHEMA_CC1899_MOTORI.map(function(z){return '<div style="margin-top:6px"><strong>'+z.zona+':</strong> '+z.motori.join(', ')+'</div>';}).join('')
     +'<div style="margin-top:8px">Collegamento stella/triangolo: <strong>da verificare</strong> — non è scritto nel PDF, va letto dai simboli sulle pagine di potenza.</div></div>';
-  det.innerHTML='<h3>Schema · Zone</h3>'+motoriHtml+SCHEMA_CC1899_ZONE.map(function(z){
+  det.innerHTML='<h3>Schema · Zone</h3>'+motoriHtml
+    +'<div style="display:flex;gap:8px;margin:0 0 6px"><input type="text" id="schema-cerca" placeholder="🔎 Cerca componente: es. FP1M4 o FP1B1" autocapitalize="characters" style="flex:1;box-sizing:border-box;padding:12px;border:2px solid #1b7a3e;border-radius:10px;font-size:16px" oninput="cercaComponenteSchema(\'schema-cerca\',\'schema-cerca-ris\')">'
+    +'</div><div id="schema-cerca-ris" style="margin:0 0 8px"></div>'
+    +SCHEMA_CC1899_ZONE.map(function(z){
     return '<button class="btn-primary btn-lg" style="width:100%;margin:6px 0" onclick="apriZonaSchema(\''+z.id+'\',\''+z.nome.replace(/'/g,"\\'")+'\','+z.pagine+')">📁 '+z.nome+' · '+z.pagine+' pagine</button>';
   }).join('')+'<div id="schema-zona-box" style="margin-top:10px"></div>';
 }
 
-function apriZonaSchema(zonaId, zonaNome, pagine){
+// ── Ricerca componenti nello schema CC1899 (2026-fix84, proposta
+// P3 approvata ed estesa da Adem) ────────────────────────────────
+// Indice codici componente per pagina, estratto dal livello testo
+// del PDF EDPC1379 (regola cartiglio di Adem: zona = casella sotto,
+// a sinistra di "Foglio successivo"). File dati:
+// schemi/cc1899/indice-componenti.json — funziona anche se le
+// immagini delle pagine non sono ancora online: la ricerca trova
+// comunque zona e pagina del componente e lo dichiara.
+let _schemaIndice = null;
+async function _schemaCaricaIndice(){
+  if(_schemaIndice) return _schemaIndice;
+  try{
+    var r = await fetch('schemi/cc1899/indice-componenti.json');
+    _schemaIndice = await r.json();
+  }catch(e){ _schemaIndice = { codici:{} }; }
+  return _schemaIndice;
+}
+function _schemaZonaNome(zid){
+  var z = SCHEMA_CC1899_ZONE.filter(function(x){return x.id===zid;})[0];
+  return z ? z.nome : zid.toUpperCase();
+}
+async function cercaComponenteSchema(inputId, risId){
+  var inp = document.getElementById(inputId);
+  var ris = document.getElementById(risId);
+  if(!inp || !ris) return;
+  var q = (inp.value||'').toUpperCase().replace(/[\s\-]/g,'');
+  if(q.length < 3){ ris.innerHTML=''; return; }
+  var idx = await _schemaCaricaIndice();
+  if(!idx.codici || !Object.keys(idx.codici).length){
+    ris.innerHTML='<p class="error">Indice componenti non disponibile.</p>'; return;
+  }
+  var codici = Object.keys(idx.codici).filter(function(c){ return c.indexOf(q)===0; }).sort();
+  if(!codici.length){
+    ris.innerHTML='<p style="background:#fff3e0;border:2px solid #e65100;border-radius:10px;padding:10px">Nessun componente trovato per <strong>'+nmEscapaHtml(q)+'</strong>.</p>';
+    return;
+  }
+  try{ occhioEvento('cerca_componente_schema', { cerca:q }); }catch(e){}
+  var html = codici.slice(0,6).map(function(c){
+    var occ = idx.codici[c].slice();
+    // prima le pagine della zona del componente, poi le altre zone
+    occ.sort(function(a,b){
+      var za = a.z.toUpperCase()===c.match(/^[A-Z]+\d/)[0] ? 0 : 1;
+      var zb = b.z.toUpperCase()===c.match(/^[A-Z]+\d/)[0] ? 0 : 1;
+      return za-zb || a.p-b.p;
+    });
+    return '<div style="background:#e8f5ec;border:2px solid #1b7a3e;border-radius:10px;padding:10px;margin:0 0 8px"><strong>'+c+'</strong> trovato in:'
+      + occ.slice(0,8).map(function(o){
+          return '<button class="btn-primary" style="margin:6px 6px 0 0" onclick="vaiAPaginaComponente(\''+o.z+'\','+o.p+','+o.x+','+o.y+','+o.w+','+o.h+')">'
+            + o.z.toUpperCase()+' · pagina '+o.p+'</button>';
+        }).join('')
+      + (occ.length>8 ? '<div style="margin-top:6px">…e altre '+(occ.length-8)+' pagine</div>' : '')
+      + '</div>';
+  }).join('');
+  ris.innerHTML = html;
+}
+function vaiAPaginaComponente(zonaId, pagina, x, y, w, h){
+  var z = SCHEMA_CC1899_ZONE.filter(function(v){return v.id===zonaId;})[0];
+  if(!z) return;
+  apriZonaSchema(z.id, z.nome, z.pagine, { pagina:pagina, x:x, y:y, w:w, h:h });
+  try{ occhioEvento('vai_componente_schema', { zona:zonaId, pagina:pagina }); }catch(e){}
+}
+function _schemaEvidenzia(zonaId, target){
+  if(!target) return;
+  var wrap = document.getElementById('schema-pag-'+zonaId+'-'+target.pagina);
+  if(!wrap) return;
+  wrap.scrollIntoView({ behavior:'smooth', block:'center' });
+  var ov = document.createElement('div');
+  ov.style.cssText='position:absolute;border:4px solid #e53935;background:rgba(229,57,53,.22);border-radius:6px;pointer-events:none;z-index:3'
+    +'left:'+(target.x/10)+'%;top:'+(target.y/10)+'%;width:'+Math.max(target.w/10,4)+'%;height:'+Math.max(target.h/10,2.5)+'%;';
+  ov.id='schema-evidenzia';
+  wrap.appendChild(ov);
+  var togli = function(){ var e=document.getElementById('schema-evidenzia'); if(e) e.remove(); document.removeEventListener('pointerdown', togli); };
+  setTimeout(togli, 8000);
+  setTimeout(function(){ document.addEventListener('pointerdown', togli); }, 300);
+}
+
+function apriZonaSchema(zonaId, zonaNome, pagine, target){
   var box=document.getElementById('schema-zona-box'); if(!box)return;
   // 2026-fix83: Indietro dalla zona torna all'elenco zone.
   _p3dSpingi(function(){ mostraSchemaCommessa(true); });
@@ -9509,11 +9619,17 @@ function apriZonaSchema(zonaId, zonaNome, pagine){
   var imgs='';
   for(var i=1;i<=pagine;i++){
     var n=('0'+i).slice(-2);
-    imgs+='<img loading="lazy" src="schemi/cc1899/'+zonaId+'/p'+n+'.jpg" alt="'+zonaNome+' pagina '+i+'" style="width:100%;display:block;margin:0 0 10px;border:1px solid #cfe0d4;border-radius:8px;background:#fff" onerror="this.style.display=\'none\';var a=document.getElementById(\'schema-avviso\');if(a)a.style.display=\'block\';">';
+    imgs+='<div id="schema-pag-'+zonaId+'-'+i+'" style="position:relative;margin:0 0 10px"><img loading="lazy" src="schemi/cc1899/'+zonaId+'/p'+n+'.jpg" alt="'+zonaNome+' pagina '+i+'" style="width:100%;display:block;border:1px solid #cfe0d4;border-radius:8px;background:#fff" onerror="this.style.display=\'none\';var a=document.getElementById(\'schema-avviso\');if(a)a.style.display=\'block\';"></div>';
   }
   box.innerHTML='<h3>'+zonaNome+'</h3><p class="subtitle">Pagine una sotto l\u2019altra: scorri per cablarla.</p>'
+    +'<div style="display:flex;gap:8px;margin:0 0 6px"><input type="text" id="schema-cerca-zona" placeholder="🔎 Cerca componente: es. FP1M4 o FP1B1" autocapitalize="characters" style="flex:1;box-sizing:border-box;padding:12px;border:2px solid #1b7a3e;border-radius:10px;font-size:16px" oninput="cercaComponenteSchema(\'schema-cerca-zona\',\'schema-cerca-ris-zona\')"></div>'
+    +'<div id="schema-cerca-ris-zona" style="margin:0 0 8px"></div>'
     +'<p id="schema-avviso" class="error" style="display:none">Pagine schema non ancora pubblicate nell\u2019app: vanno caricate nella cartella schemi/cc1899.</p>'+imgs;
-  box.scrollIntoView({behavior:'smooth'});
+  if(target && target.pagina){
+    setTimeout(function(){ _schemaEvidenzia(zonaId, target); }, 350);
+  } else {
+    box.scrollIntoView({behavior:'smooth'});
+  }
 }
 async function cancellaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
