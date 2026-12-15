@@ -7204,7 +7204,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix80';
+const APP_VERSION = '2026-fix81';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8720,34 +8720,27 @@ async function apriModello3D(src,nome){
   }catch(e){box.innerHTML='<p>Errore caricamento 3D: '+e.message+'</p>';}
 }
 
-// 2026-fix80: Schermo intero e Orizzontale veri, ma sempre DENTRO l'app.
-// NIENTE Fullscreen API (fix76): il toast di sistema Android/Chrome
-// "per uscire dalla modalita' a schermo intero" non deve comparire, e
-// screen.orientation.lock() senza fullscreen viene rifiutato in
-// silenzio su Android. Quindi:
-// - Schermo intero: il wrapper #viewer3d-rot diventa fixed inset:0 a
-//   100dvh, sopra header e barre dell'app; resta solo il pulsante
-//   "✕ Esci" dentro il viewer. Secondo tocco (o ✕) torna normale.
-// - Orizzontale: lo stage del viewer ruota davvero di 90° con CSS
-//   (transform: rotate) scambiando larghezza/altezza, anche se il
-//   telefono resta verticale. Secondo tocco torna verticale.
-// In entrambi i casi il renderer viene ridimensionato via _viewer3dLayout.
+// Schermo intero (fix80, invariato): sempre DENTRO l'app, niente
+// Fullscreen API: il wrapper #viewer3d-rot diventa fixed inset:0 a
+// 100dvh, sopra header e barre dell'app; resta solo il pulsante
+// "✕ Esci" dentro il viewer. Secondo tocco (o ✕) torna normale.
+// Orizzontale (fix81): rotazione VERA del telefono, scelta da Adem
+// (la rotazione CSS di fix80 invertiva i comandi touch): vedi
+// ruotaSchermo3D(). Il renderer viene ridimensionato via
+// _viewer3dLayout in entrambi i casi.
 function _viewer3dLayout(){
   var rot=document.getElementById('viewer3d-rot');
   var stage=document.getElementById('viewer3d-stage');
   if(!rot||!stage)return;
-  var w=rot.clientWidth, h=rot.clientHeight;
-  if(window._viewer3dRuotato){
-    stage.style.width=h+'px';
-    stage.style.height=w+'px';
-    stage.classList.add('ruotato');
-  }else{
-    stage.style.width=w+'px';
-    stage.style.height=h+'px';
-    stage.classList.remove('ruotato');
-  }
+  stage.style.width=rot.clientWidth+'px';
+  stage.style.height=rot.clientHeight+'px';
   requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); });
 }
+// Al cambio di fullscreen vero (entrata/uscita, anche col tasto
+// indietro di sistema) il viewer va solo ridimensionato: nessun
+// messaggio, nessun alert.
+document.addEventListener('fullscreenchange',function(){ _viewer3dLayout(); });
+document.addEventListener('webkitfullscreenchange',function(){ _viewer3dLayout(); });
 
 function schermoIntero3D(){
   var rot=document.getElementById('viewer3d-rot');
@@ -9383,15 +9376,32 @@ async function cancellaModello3D(id){
   }catch(e){mostraAvviso('❌ Errore cancellazione: '+e.message);return;}
   caricaModelli3D();
 }
-function ruotaSchermo3D(){
-  // 2026-fix80: rotazione CSS vera di 90° dello stage del viewer
-  // (vedi _viewer3dLayout): funziona su Android Chrome e iPhone Safari
-  // senza Fullscreen API, senza orientation.lock e senza toast/alert.
-  // Secondo tocco: torna verticale.
-  if(!document.getElementById('viewer3d-rot'))return;
-  window._viewer3dRuotato=!window._viewer3dRuotato;
+async function ruotaSchermo3D(){
+  // 2026-fix81: Orizzontale = rotazione VERA del telefono (scelta di
+  // Adem): fullscreen vero sul viewer + blocco orizzontale. Il toast
+  // di sistema Android che compare è accettato. La rotazione CSS di
+  // fix80 è stata tolta: invertiva i comandi touch.
+  // Errori e rifiuti (lock non disponibile, es. iPhone Safari) vengono
+  // ignorati in silenzio: MAI alert o dialoghi dell'app, nemmeno nel
+  // percorso di uscita (vecchio bug: alert "Gira il telefono...").
+  var rot=document.getElementById('viewer3d-rot');
+  if(!rot)return;
+  var inFs=document.fullscreenElement||document.webkitFullscreenElement;
+  try{ if(typeof occhioEvento==='function')occhioEvento('ruota_3d',{orizzontale:!inFs}); }catch(e){}
+  if(inFs){
+    try{ if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock(); }catch(e){}
+    try{ if(document.exitFullscreen)await document.exitFullscreen(); else if(document.webkitExitFullscreen)document.webkitExitFullscreen(); }catch(e){}
+    _viewer3dLayout();
+    return;
+  }
+  try{
+    if(rot.requestFullscreen){ var p=rot.requestFullscreen(); if(p&&p.catch)p.catch(function(){}); await p; }
+    else if(rot.webkitRequestFullscreen){ rot.webkitRequestFullscreen(); }
+  }catch(e){}
+  try{
+    if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
+  }catch(e){}
   _viewer3dLayout();
-  try{ if(typeof occhioEvento==='function')occhioEvento('ruota_3d',{ruotato:!!window._viewer3dRuotato}); }catch(e){}
 }
 
 function confermaInApp(msg){
