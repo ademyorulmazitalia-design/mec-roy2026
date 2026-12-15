@@ -7204,7 +7204,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix79';
+const APP_VERSION = '2026-fix80';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8688,7 +8688,12 @@ async function apriModello3D(src,nome){
   occhioEvento('click_3d', { modello: nome });
   if(window._renderer3d){try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null;}
   var box=document.getElementById('pagina3d-body')||document.getElementById('modello3d-box');
-  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button> <button class="btn-primary" onclick="ruotaSchermo3D()" style="margin:8px 0">Orizzontale</button><p>Caricamento modello...</p><div id="viewer3d" style="width:100%;height:70vh;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>';
+  window._viewer3dEspanso=false; window._viewer3dRuotato=false;
+  box.innerHTML='<h3>'+nome+'</h3><button class="btn-primary" onclick="schermoIntero3D()" style="margin:8px 0">Schermo intero</button> <button class="btn-primary" onclick="ruotaSchermo3D()" style="margin:8px 0">Orizzontale</button><p>Caricamento modello...</p>'
+    +'<div id="viewer3d-rot"><div id="viewer3d-stage" style="width:100%;height:100%">'
+    +'<div id="viewer3d" style="width:100%;height:100%;background:#dfe9e6;border-radius:14px;overflow:hidden"></div>'
+    +'<button id="viewer3d-esci" class="btn-primary" onclick="schermoIntero3D()">✕ Esci</button>'
+    +'</div></div>';
   try{
     var THREE=await import('https://unpkg.com/three@0.160.0/build/three.module.js');
     var GLTF=await import('https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
@@ -8715,26 +8720,41 @@ async function apriModello3D(src,nome){
   }catch(e){box.innerHTML='<p>Errore caricamento 3D: '+e.message+'</p>';}
 }
 
-function schermoIntero3D(){
-  // 2026-fix76: NIENTE Fullscreen API: il toast
-  // di sistema Android/Chrome "per uscire dalla modalita' a schermo intero"
-  // non deve comparire. Il 3D si allarga a tutto schermo DENTRO l'app:
-  // la pagina dedicata #pagina3d e' gia' fixed inset:0, il viewer prende
-  // tutta l'altezza disponibile nella pagina.
-  var el=document.getElementById('viewer3d');
-  if(!el)return;
-  el.oncontextmenu=function(e){e.preventDefault();return false;};el.style.userSelect='none';el.style.webkitUserSelect='none';
-  if(window._viewer3dEspanso){
-    window._viewer3dEspanso=false;
-    el.style.height='70vh';
+// 2026-fix80: Schermo intero e Orizzontale veri, ma sempre DENTRO l'app.
+// NIENTE Fullscreen API (fix76): il toast di sistema Android/Chrome
+// "per uscire dalla modalita' a schermo intero" non deve comparire, e
+// screen.orientation.lock() senza fullscreen viene rifiutato in
+// silenzio su Android. Quindi:
+// - Schermo intero: il wrapper #viewer3d-rot diventa fixed inset:0 a
+//   100dvh, sopra header e barre dell'app; resta solo il pulsante
+//   "✕ Esci" dentro il viewer. Secondo tocco (o ✕) torna normale.
+// - Orizzontale: lo stage del viewer ruota davvero di 90° con CSS
+//   (transform: rotate) scambiando larghezza/altezza, anche se il
+//   telefono resta verticale. Secondo tocco torna verticale.
+// In entrambi i casi il renderer viene ridimensionato via _viewer3dLayout.
+function _viewer3dLayout(){
+  var rot=document.getElementById('viewer3d-rot');
+  var stage=document.getElementById('viewer3d-stage');
+  if(!rot||!stage)return;
+  var w=rot.clientWidth, h=rot.clientHeight;
+  if(window._viewer3dRuotato){
+    stage.style.width=h+'px';
+    stage.style.height=w+'px';
+    stage.classList.add('ruotato');
   }else{
-    window._viewer3dEspanso=true;
-    var top=el.getBoundingClientRect().top;
-    el.style.height=Math.max(300,window.innerHeight-top-12)+'px';
-    el.scrollIntoView({block:'start'});
+    stage.style.width=w+'px';
+    stage.style.height=h+'px';
+    stage.classList.remove('ruotato');
   }
-  el.style.width='100%';
-  window.dispatchEvent(new Event('resize'));
+  requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); });
+}
+
+function schermoIntero3D(){
+  var rot=document.getElementById('viewer3d-rot');
+  if(!rot)return;
+  window._viewer3dEspanso=!window._viewer3dEspanso;
+  rot.classList.toggle('fs', !!window._viewer3dEspanso);
+  _viewer3dLayout();
 }
 
 function ruota3D(){if(window._controls3d){window._controls3d.autoRotate=!window._controls3d.autoRotate;window._controls3d.autoRotateSpeed=1.5;}}
@@ -9069,6 +9089,7 @@ function apriPagina3D(titolo){
 }
 function chiudiPagina3D(){
   const pag=document.getElementById('pagina3d'); if(!pag) return;
+  window._viewer3dEspanso=false; window._viewer3dRuotato=false;
   pag.style.display='none';
   document.body.style.overflow='';
   if(window._renderer3d){ try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null; }
@@ -9362,14 +9383,15 @@ async function cancellaModello3D(id){
   }catch(e){mostraAvviso('❌ Errore cancellazione: '+e.message);return;}
   caricaModelli3D();
 }
-async function ruotaSchermo3D(){
-  try{
-    // 2026-fix76: niente Fullscreen API (evita il toast di sistema);
-    // si prova solo il blocco orizzontale, rifiuto silenzioso.
-    if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
-  }catch(e){/* 2026-fix76: niente alert nativo. Se il blocco orizzontale
-    viene rifiutato (es. uscita col tasto indietro) non mostrare nulla:
-    era il messaggio fastidioso segnalato da Adem. */}
+function ruotaSchermo3D(){
+  // 2026-fix80: rotazione CSS vera di 90° dello stage del viewer
+  // (vedi _viewer3dLayout): funziona su Android Chrome e iPhone Safari
+  // senza Fullscreen API, senza orientation.lock e senza toast/alert.
+  // Secondo tocco: torna verticale.
+  if(!document.getElementById('viewer3d-rot'))return;
+  window._viewer3dRuotato=!window._viewer3dRuotato;
+  _viewer3dLayout();
+  try{ if(typeof occhioEvento==='function')occhioEvento('ruota_3d',{ruotato:!!window._viewer3dRuotato}); }catch(e){}
 }
 
 function confermaInApp(msg){

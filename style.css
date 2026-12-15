@@ -6304,6 +6304,14 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 .assistente-domanda-riga { display: flex; gap: 8px; }
 .assistente-domanda-riga input { flex: 1; min-width: 0; }
 .assistente-risposta { margin-top: 10px; font-size: 14px; }
+/* Viewer 3D: schermo intero DENTRO l'app e rotazione CSS 90° (2026-fix80).
+   Niente Fullscreen API: nessun toast di sistema Android/Chrome. */
+#viewer3d-rot { position: relative; width: 100%; height: 70vh; }
+#viewer3d-rot.fs { position: fixed; inset: 0; width: 100%; height: 100dvh; z-index: 3000; background: #dfe9e6; }
+#viewer3d-stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+#viewer3d-stage.ruotato { transform: translate(-50%, -50%) rotate(90deg); }
+#viewer3d-esci { display: none; position: absolute; top: 10px; right: 10px; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+#viewer3d-rot.fs #viewer3d-esci { display: block; }
 .dark-mode .assistente-box { background: #12352c; border-color: #1e4d3f; }
 .dark-mode .assistente-box h3, .dark-mode .assistente-sottotitolo { color: #7fe3b1; }
 .dark-mode .assistente-riga, .dark-mode .assistente-switch { border-bottom-color: #1e4d3f; }
