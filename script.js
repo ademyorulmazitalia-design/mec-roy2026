@@ -276,10 +276,13 @@ function messaggioErroreAuth(err) {
 }
 
 async function impostaPersistenzaAuth(ricordami) {
-  const persistenza = ricordami
-    ? firebase.auth.Auth.Persistence.LOCAL
-    : firebase.auth.Auth.Persistence.SESSION;
-  await auth.setPersistence(persistenza);
+  // 2026-fix85: sessione SEMPRE persistente (LOCAL), con o senza
+  // "Ricordami" (decisione di Adem, 15/12/2026): chi esce dall'app
+  // — anche con Indietro dalla home — e poi rientra NON deve
+  // rifare il login; la sessione si chiude solo con il Logout
+  // esplicito. "Ricordami" resta per nome utente e password
+  // custodita dal telefono, non per la durata della sessione.
+  await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 }
 
 function profiloSenzaPassword(utente) {
@@ -1555,8 +1558,8 @@ async function login(event) {
     erroreDiv.style.display = 'none';
     impostaPulsanteAccesso(true);
 
-    // "Ricordami" (o impronta attiva) -> sessione persistente sul
-    // dispositivo; altrimenti sessione solo per questa scheda.
+    // Sessione sempre persistente sul dispositivo (2026-fix85:
+    // LOCAL con o senza Ricordami; si esce solo con Logout).
     // Deve avvenire PRIMA del signIn; se fallisce non bloccare il
     // login (la persistenza di default di Firebase è comunque LOCAL).
     try {
@@ -1950,7 +1953,7 @@ function showTab(tab) {
     caricaCalendario();
   }
 
-  // 2026-fix83: registra la sezione per il tasto Indietro di
+  // 2026-fix85: registra la sezione per il tasto Indietro di
   // sistema (vedi gestore navigazione prima del FIX #11).
   _navNotaTab(tab);
 }
@@ -6654,44 +6657,80 @@ async function salvaProtocolloModale() {
 }
 
 // ============================================
-// ✅ FIX83 (2026-fix83): TASTO INDIETRO DI SISTEMA
-// Il tasto Indietro/gesture Android non deve MAI far uscire
-// dall'app (decisione di Adem, 15/12/2026): per uscire c'è il
-// pulsante Home del telefono. Causa del bug: la pagina 3D non
-// usava la cronologia e l'unico gestore popstate era quello di
-// Numeri Mancanti (FIX #11, qui sotto), attivo solo in quella
-// sezione: ovunque altrove Indietro tornava alla voce di
-// cronologia precedente e usciva dall'app installata.
-// Tecnica: una voce "sentinella" resta sempre in cima alla
-// cronologia; a ogni popstate facciamo UN passo indietro
-// DENTRO l'app e rimettiamo la sentinella, così la cronologia
-// non si svuota mai e l'app non si chiude.
-// - Pagina 3D aperta: un livello alla volta (vedi pila _p3dPila).
-// - Numeri Mancanti dentro commessa/cartella/popup: ci pensa il
-//   gestore NM qui sotto; questo listener è registrato PRIMA,
-//   quindi legge _nmHistoryState prima che quello lo aggiorni.
-// - Altre sezioni: sezione precedente visitata, poi schermata
-//   principale (admin: Calendario; dipendenti: Registra Ore).
-// - Schermata principale: Indietro non fa nulla, resta in app.
+// ✅ FIX85 (2026-fix85): TASTO INDIETRO DI SISTEMA
+// Regola di Adem (15/12/2026): ogni Indietro porta UN passaggio
+// indietro, fino alla schermata home; dalla home un altro
+// Indietro esce dall'app normalmente. E chi esce e rientra NON
+// deve rifare il login (sessione sempre persistente, vedi
+// impostaPersistenzaAuth: si esce solo con Logout esplicito).
+//
+// Perche' fix83 non funzionava (provato da Adem sul telefono:
+// primo Indietro dal modello OK, secondo Indietro usciva
+// dall'app): in fix83 NESSUNA azione in avanti (sezione,
+// commessa, modello, zona) creava una voce di cronologia; tutta
+// la profondita' interna poggiava su UNA sola voce "sentinella"
+// inserita all'avvio e reinserita a ogni popstate. Il pulsante
+// "‹ Indietro" in app pero' faceva il passo SENZA passare dalla
+// cronologia, e l'Indietro che il browser consuma per uscire
+// dal fullscreen vero (pulsante Orizzontale/Gira e ingrandisci)
+// non passa dal conteggio della sentinella: bastava UNA di
+// queste pressioni perche' pila interna e cronologia non
+// coincidessero piu' — livelli ancora aperti dentro l'app ma
+// cronologia vuota, e l'Indietro successivo chiudeva l'app.
+//
+// fix85: UNA voce di cronologia per OGNI livello interno.
+// - Cambio sezione (showTab): una voce + sezione precedente in
+//   pila (_navNotaTab).
+// - Pagina 3D: una voce per livello (vedi _p3dSpingi e il
+//   livello "home commessa" spinto da apriCommessa3D).
+// - popstate: consuma ESATTAMENTE un livello, senza reinserire
+//   nulla. Alla home non resta nessuna voce dell'app: Indietro
+//   esce, come chiesto.
+// - Il pulsante "‹ Indietro" in app chiama history.back():
+//   stessa strada del tasto di sistema, un solo conteggio.
+// - Numeri Mancanti: i suoi passi restano del gestore NM qui
+//   sotto (FIX #11); questo listener e' registrato PRIMA e lo
+//   riconosce da _nmHistoryState, senza consumare nulla.
+// - Fullscreen vero: l'Indietro che esce dal fullscreen NON e'
+//   un passo di navigazione; fullscreenchange lo segnala e il
+//   popstate immediatamente successivo viene ignorato.
 // ============================================
 let _navTabStack = [];
 let _navTabCorrente = null;
 let _navTornaInCorso = false;
+let _navProfondita = 0;   // voci di cronologia create dall'app e ancora da consumare
+let _navLoggato = false;  // stato login all'ultimo showTab (per azzerare a login/logout)
+let _navFsUscitoA = 0;    // quando il browser e' uscito dal fullscreen vero
 
 function _navHomeTab() {
   return (utenteCorrente && utenteCorrente.ruolo === 'admin') ? 'calendario' : 'registra';
 }
-function _navMettiSentinella() {
-  try { history.pushState({ mecroyNav: 'sentinella' }, ''); } catch (e) {}
+function _navSpingiPasso() {
+  _navProfondita++;
+  try { history.pushState({ mecroyNav: 'passo' }, ''); } catch (e) {}
 }
 function _navNotaTab(tab) {
   // showTab rimette sempre Numeri Mancanti alla sua schermata
   // base: allinea anche lo stato usato dal gestore NM.
   if (tab === 'numeri-mancanti') window._nmHistoryState = 'commesse';
+  const loggato = !!utenteCorrente;
+  if (loggato !== _navLoggato) {
+    // Login o logout appena avvenuti: la navigazione riparte
+    // pulita dalla schermata che si sta aprendo (la home resta
+    // senza voci: da li' Indietro esce).
+    _navLoggato = loggato;
+    _navTabStack = [];
+    _navProfondita = 0;
+    _navTabCorrente = tab;
+    return;
+  }
   if (_navTornaInCorso) { _navTabCorrente = tab; return; }
   if (_navTabCorrente && _navTabCorrente !== tab) {
-    if (_navTabStack[_navTabStack.length - 1] !== _navTabCorrente) _navTabStack.push(_navTabCorrente);
-    if (_navTabStack.length > 30) _navTabStack.shift();
+    if (loggato) {
+      if (_navTabStack[_navTabStack.length - 1] !== _navTabCorrente) _navTabStack.push(_navTabCorrente);
+      if (_navTabStack.length > 30) _navTabStack.shift();
+      _navSpingiPasso();
+    }
   }
   _navTabCorrente = tab;
 }
@@ -6709,27 +6748,40 @@ function _navIndietroTab() {
   }
   const home = _navHomeTab();
   if (attiva && attiva !== home) { _navVaiTab(home); return; }
-  // Già alla schermata principale: resta nell'app, nessuna uscita.
+  // Gia' alla schermata principale: nessuna voce da consumare,
+  // il prossimo Indietro esce dall'app (comportamento normale).
 }
+function _navNotaUscitaFullscreen() {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement) _navFsUscitoA = Date.now();
+}
+document.addEventListener('fullscreenchange', _navNotaUscitaFullscreen);
+document.addEventListener('webkitfullscreenchange', _navNotaUscitaFullscreen);
 window.addEventListener('popstate', function () {
-  // Pagina 3D aperta sopra le sezioni: un livello alla volta.
-  if (typeof _pagina3dAperta === 'function' && _pagina3dAperta()) {
-    indietroPagina3D();
-    _navMettiSentinella();
+  // Indietro che esce dal fullscreen vero del viewer 3D: non e'
+  // un passo di navigazione, non consuma nessun livello.
+  if (typeof _pagina3dAperta === 'function' && _pagina3dAperta()
+      && _navFsUscitoA && (Date.now() - _navFsUscitoA) < 700) {
+    _navFsUscitoA = 0;
     return;
   }
   // Numeri Mancanti dentro commessa/cartella/popup: gestisce il
-  // listener NM registrato dopo (FIX #11); qui solo sentinella.
+  // listener NM registrato dopo (FIX #11); le sue voci non sono
+  // conteggiate in _navProfondita e non vanno consumate qui.
   const panelNM = document.getElementById('panel-numeri-mancanti');
   if (panelNM && panelNM.classList.contains('active')
       && window._nmHistoryState && window._nmHistoryState !== 'commesse') {
-    _navMettiSentinella();
+    return;
+  }
+  // Voce non creata dall'app (residuo o voce del browser): ignora.
+  if (_navProfondita <= 0) return;
+  _navProfondita--;
+  // Pagina 3D aperta sopra le sezioni: un livello alla volta.
+  if (typeof _pagina3dAperta === 'function' && _pagina3dAperta()) {
+    _p3dPassoIndietro();
     return;
   }
   _navIndietroTab();
-  _navMettiSentinella();
 }, false);
-_navMettiSentinella();
 
 // ============================================
 // ✅ FIX #11: HISTORY PULITA
@@ -7286,7 +7338,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix84';
+const APP_VERSION = '2026-fix85';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -8116,10 +8168,10 @@ async function inizializzaAutenticazione() {
   _authListenerAttivo = true;
   // NON chiamare setPersistence all'avvio (fix31): la persistenza di
   // default Firebase e' LOCAL e al login la impostiamo prima del
-  // signIn (LOCAL con Ricordami/impronta, SESSION senza). Chiamarla
-  // qui, mentre Auth sta ripristinando la sessione salvata, creava
-  // una race che poteva far emettere null e riportare al login al
-  // refresh. Il listener si registra subito.
+  // signIn (sempre LOCAL dal fix85: la sessione resta finche' non
+  // si fa Logout). Chiamarla qui, mentre Auth sta ripristinando la
+  // sessione salvata, creava una race che poteva far emettere null
+  // e riportare al login al refresh. Il listener si registra subito.
   auth.onAuthStateChanged(user => {
     gestisciCambioAuth(user);
     setTimeout(() => {
@@ -8772,7 +8824,7 @@ async function apriModello3D(src,nome){
   const commessaVista=_commessa3dCorrente;
   _p3dSpingi(function(){
     _p3dSpegniViewer();
-    if(commessaVista) apriCommessa3D(commessaVista.id);
+    if(commessaVista) apriCommessa3D(commessaVista.id, true);
   });
   occhioEvento('click_3d', { modello: nome });
   if(window._renderer3d){try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null;}
@@ -9217,31 +9269,47 @@ const SCHEMA_CC1899_MOTORI = [
 ];
 let _commessa3dCorrente = null;
 
-// Pila dei livelli interni alla pagina 3D (2026-fix83): ogni
-// apertura profonda (modello, schema, zona, modifica, modifica
-// riga) spinge il modo di tornare alla vista precedente. Il
-// pulsante Indietro in app e il tasto Indietro di sistema
-// salgono di UN livello alla volta; solo dalla home della
-// commessa (pila vuota) Indietro chiude la pagina e torna
-// all'elenco delle cartelle commessa.
+// Pila dei livelli interni alla pagina 3D: ogni apertura
+// (home commessa, modello, schema, zona, modifica, modifica
+// riga) spinge il modo di tornare alla vista precedente E una
+// voce di cronologia (2026-fix85, vedi _navSpingiPasso): il
+// tasto Indietro di sistema consuma un livello alla volta —
+// modello -> home commessa -> elenco cartelle -> sezione/home.
+// Il pulsante Indietro in app chiama history.back(), stessa
+// strada del tasto di sistema.
 let _p3dPila = [];
 function _pagina3dAperta(){
   const pag=document.getElementById('pagina3d');
   return !!(pag && pag.style.display !== 'none');
 }
-function _p3dSpingi(ripristina){ _p3dPila.push(ripristina); }
+function _p3dSpingi(ripristina){
+  _p3dPila.push(ripristina);
+  if (typeof _navSpingiPasso === 'function') _navSpingiPasso();
+}
 function _p3dSpegniViewer(){
   window._viewer3dEspanso=false; window._viewer3dRuotato=false;
   if(window._renderer3d){ try{window._renderer3d.dispose();window._renderer3d.forceContextLoss();}catch(e){} window._renderer3d=null; }
   if(document.fullscreenElement && document.exitFullscreen){ try{ document.exitFullscreen(); }catch(e){} }
 }
-function indietroPagina3D(){
+// Esegue UN passo indietro dentro la pagina 3D (chiamato dal
+// gestore popstate fix85, che ha gia' consumato la voce di
+// cronologia del livello).
+function _p3dPassoIndietro(){
   if(_p3dPila.length){
     const ripristina=_p3dPila.pop();
     try{ ripristina(); }catch(e){}
     return;
   }
   chiudiPagina3D();
+}
+// Pulsante "‹ Indietro" in app: stessa strada del tasto di
+// sistema (history.back -> popstate -> un livello). Solo se non
+// restano voci dell'app (stato inconsueto) fa il passo diretto.
+function indietroPagina3D(){
+  if (typeof _navProfondita === 'number' && _navProfondita > 0) {
+    try { history.back(); return; } catch(e){}
+  }
+  _p3dPassoIndietro();
 }
 
 function apriPagina3D(titolo){
@@ -9344,11 +9412,16 @@ async function ripristinaCartellaCommessa(id){
   caricaModelli3D();
 }
 
-function apriCommessa3D(id){
+function apriCommessa3D(id, daIndietro){
   if((window._cartelleCancellate||[]).indexOf(id)>=0)return;
   var c=COMMESSE_3D.filter(function(x){return x.id===id;})[0]; if(!c)return;
   _commessa3dCorrente=c;
-  _p3dPila=[];
+  if(!daIndietro){
+    _p3dPila=[];
+    // Livello "home commessa" (2026-fix85): Indietro da qui
+    // chiude la pagina e torna all'elenco delle cartelle.
+    _p3dSpingi(function(){ chiudiPagina3D(); });
+  }
   occhioEvento('apri_commessa3d', { commessa:c.nome });
   apriPagina3D(c.nome);
   var body=document.getElementById('pagina3d-body');
