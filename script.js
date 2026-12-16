@@ -276,7 +276,7 @@ function messaggioErroreAuth(err) {
 }
 
 async function impostaPersistenzaAuth(ricordami) {
-  // 2026-fix85: sessione SEMPRE persistente (LOCAL), con o senza
+  // 2026-fix86: sessione SEMPRE persistente (LOCAL), con o senza
   // "Ricordami" (decisione di Adem, 15/12/2026): chi esce dall'app
   // — anche con Indietro dalla home — e poi rientra NON deve
   // rifare il login; la sessione si chiude solo con il Logout
@@ -611,6 +611,28 @@ function minutiOrario(valore) {
   const parti = String(valore || '').split(':').map(Number);
   if (!Number.isFinite(parti[0]) || !Number.isFinite(parti[1] || 0)) return null;
   return parti[0] * 60 + (parti[1] || 0);
+}
+// Regola Adem (16 dicembre 2026): NON si salvano ore nel futuro.
+// Se la registrazione e' di OGGI, l'ora di FINE non puo' superare
+// l'ora attuale del telefono (es. alle 09:40 puoi salvare 08:00-09:30,
+// NON 08:00-12:00). Date passate: nessun blocco. Date future: blocco
+// totale. Ritorna il messaggio di errore, o null se l'orario e' valido.
+function erroreOrarioFuturo(data, oraFine, adesso) {
+  const ora = (adesso instanceof Date) ? adesso : new Date();
+  const oggiStr = ora.getFullYear() + '-' + String(ora.getMonth() + 1).padStart(2, '0') + '-' + String(ora.getDate()).padStart(2, '0');
+  const dataStr = dataISO(data);
+  if (!dataStr) return null;
+  if (dataStr > oggiStr) return 'Non puoi registrare ore per una data futura.';
+  if (dataStr === oggiStr) {
+    const fineMin = minutiOrario(oraFine);
+    const adessoMin = ora.getHours() * 60 + ora.getMinutes();
+    if (fineMin !== null && fineMin > adessoMin) {
+      const hh = String(ora.getHours()).padStart(2, '0');
+      const mm = String(ora.getMinutes()).padStart(2, '0');
+      return 'Non puoi salvare oltre l\'ora attuale: sono le ' + hh + ':' + mm + '. L\'ora di fine puo\' arrivare al massimo alle ' + hh + ':' + mm + '.';
+    }
+  }
+  return null;
 }
 function arrotondaMezzOra(minuti) {
   if (!Number.isFinite(minuti) || minuti <= 0) return 0;
@@ -1558,7 +1580,7 @@ async function login(event) {
     erroreDiv.style.display = 'none';
     impostaPulsanteAccesso(true);
 
-    // Sessione sempre persistente sul dispositivo (2026-fix85:
+    // Sessione sempre persistente sul dispositivo (2026-fix86:
     // LOCAL con o senza Ricordami; si esce solo con Logout).
     // Deve avvenire PRIMA del signIn; se fallisce non bloccare il
     // login (la persistenza di default di Firebase è comunque LOCAL).
@@ -1953,7 +1975,7 @@ function showTab(tab) {
     caricaCalendario();
   }
 
-  // 2026-fix85: registra la sezione per il tasto Indietro di
+  // 2026-fix86: registra la sezione per il tasto Indietro di
   // sistema (vedi gestore navigazione prima del FIX #11).
   _navNotaTab(tab);
 }
@@ -2653,12 +2675,14 @@ async function salvaRegistrazione() {
   if (!descrizione) { msg.innerHTML = '<div class="error">❌ Inserisci una descrizione del lavoro svolto</div>'; return; }
   if (ora_inizio >= ora_fine) { msg.innerHTML = '<div class="error">L\'ora fine deve essere dopo l\'ora inizio</div>'; return; }
 
-  // Validazione orario nel futuro
+  // Validazione orario nel futuro (regola Adem 16/12/2026): per OGGI
+  // l'ora di FINE non puo' superare l'ora attuale del telefono; date
+  // future bloccate del tutto; date passate libere. Vale anche per la
+  // coda offline: il controllo e' qui, prima dell'accodamento.
   const adesso = new Date();
-  const minutiAdesso = adesso.getHours() * 60 + adesso.getMinutes();
-  const minutiInizio = parseInt(ora_inizio.split(':')[0]) * 60 + parseInt(ora_inizio.split(':')[1] || 0);
-  if (minutiInizio > minutiAdesso) {
-    msg.innerHTML = `<div class="error">❌ Non puoi segnare un orario nel futuro! L'ora attuale è ${adesso.getHours()}:${String(adesso.getMinutes()).padStart(2, '0')}.</div>`;
+  const erroreFuturo = erroreOrarioFuturo(data, ora_fine, adesso);
+  if (erroreFuturo) {
+    msg.innerHTML = '<div class="error">❌ ' + erroreFuturo + '</div>';
     return;
   }
 
@@ -2797,6 +2821,11 @@ async function inviaRichiesta() {
       }
       const oggi = new Date().toISOString().split('T')[0];
       if (data > oggi) { msg.innerHTML = '<div class="error">Non puoi richiedere recupero per date future</div>'; return; }
+      // Regola Adem 16/12/2026: anche nel Recupero, se la data e' OGGI
+      // l'ora di fine non puo' superare l'ora attuale (controllo prima
+      // dell'eventuale accodamento offline).
+      const erroreFuturoRec = erroreOrarioFuturo(data, ora_fine, new Date());
+      if (erroreFuturoRec) { msg.innerHTML = '<div class="error">❌ ' + erroreFuturoRec + '</div>'; return; }
 
       const sovrapposizione = controllaSovrapposizioni(utenteCorrente.username, data, ora_inizio, ora_fine, 'recupero_ore');
       if (sovrapposizione) { msg.innerHTML = '<div class="error">❌ ' + sovrapposizione.messaggio + '</div>'; return; }
@@ -4158,6 +4187,11 @@ async function salvaModifica(id) {
     if (!nuovaCommessa) { mostraAvviso('❌ ' + t('commessa_obbligatoria')); return; }
     if (!nuovaInizio || !nuovaFine) { mostraAvviso('❌ Inserisci ora inizio e ora fine'); return; }
     if (nuovaInizio >= nuovaFine) { mostraAvviso('❌ L\'ora fine deve essere dopo l\'ora inizio'); return; }
+    // Regola Adem 16/12/2026, applicata anche alla modifica admin:
+    // se la registrazione e' di OGGI, l'ora di fine non puo' superare
+    // l'ora attuale; date passate restano correggibili senza blocchi.
+    const erroreFuturoMod = erroreOrarioFuturo(registro.data, nuovaFine, new Date());
+    if (erroreFuturoMod) { mostraAvviso('❌ ' + erroreFuturoMod); return; }
     const sovrapposta = trovaSovrapposizione(registro.utente_id, registro.data, nuovaInizio, nuovaFine, registro.id);
     if (sovrapposta) { mostraAvviso('❌ ' + messaggioSovrapposizione(registro.data, sovrapposta)); return; }
   }
@@ -6657,7 +6691,7 @@ async function salvaProtocolloModale() {
 }
 
 // ============================================
-// ✅ FIX85 (2026-fix85): TASTO INDIETRO DI SISTEMA
+// ✅ FIX85 (2026-fix86): TASTO INDIETRO DI SISTEMA
 // Regola di Adem (15/12/2026): ogni Indietro porta UN passaggio
 // indietro, fino alla schermata home; dalla home un altro
 // Indietro esce dall'app normalmente. E chi esce e rientra NON
@@ -7177,6 +7211,11 @@ async function salvaRegistrazioneManuale() {
   if (!commessaId) { msg.innerHTML = '<div class="error">❌ ' + t('commessa_obbligatoria') + '</div>'; return; }
   if (!descrizione) { msg.innerHTML = '<div class="error">❌ Inserisci una descrizione</div>'; return; }
 
+  // Regola Adem 16/12/2026 anche per l'aggiunta manuale admin: per
+  // OGGI la fine non puo' superare l'ora attuale; date future bloccate.
+  const erroreFuturoMan = erroreOrarioFuturo(data, oraFine, new Date());
+  if (erroreFuturoMan) { msg.innerHTML = '<div class="error">❌ ' + erroreFuturoMan + '</div>'; return; }
+
   const minutiTotali = minutiOrario(oraFine) - minutiOrario(oraInizio);
   const oreNormali = calcolaOreLavoro(oraInizio, oraFine, false);
   const oreLavorate = calcolaOreLavoro(oraInizio, oraFine, straordinario);
@@ -7338,7 +7377,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix85';
+const APP_VERSION = '2026-fix86';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9272,7 +9311,7 @@ let _commessa3dCorrente = null;
 // Pila dei livelli interni alla pagina 3D: ogni apertura
 // (home commessa, modello, schema, zona, modifica, modifica
 // riga) spinge il modo di tornare alla vista precedente E una
-// voce di cronologia (2026-fix85, vedi _navSpingiPasso): il
+// voce di cronologia (2026-fix86, vedi _navSpingiPasso): il
 // tasto Indietro di sistema consuma un livello alla volta —
 // modello -> home commessa -> elenco cartelle -> sezione/home.
 // Il pulsante Indietro in app chiama history.back(), stessa
@@ -9418,7 +9457,7 @@ function apriCommessa3D(id, daIndietro){
   _commessa3dCorrente=c;
   if(!daIndietro){
     _p3dPila=[];
-    // Livello "home commessa" (2026-fix85): Indietro da qui
+    // Livello "home commessa" (2026-fix86): Indietro da qui
     // chiude la pagina e torna all'elenco delle cartelle.
     _p3dSpingi(function(){ chiudiPagina3D(); });
   }
