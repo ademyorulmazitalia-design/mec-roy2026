@@ -3066,12 +3066,12 @@ function caricaRichiesteAdmin() {
       </div>
       <div class="azioni">
         <div class="dropdown-richiesta">
-          <button class="btn-azioni-richiesta" onclick="toggleTendinaRichiesta(event, ${r.id})">
+          <button class="btn-azioni-richiesta" onclick="toggleTendinaRichiesta(event, '${r.id}')">
             <i class="fas fa-ellipsis-v"></i> Azioni <i class="fas fa-chevron-down" style="font-size:0.7em;"></i>
           </button>
           <div class="dropdown-richiesta-menu" id="dropdown-richiesta-${r.id}">
-            <button class="dropdown-richiesta-item approva" onclick="approvaRichiesta(${r.id})">✅ ${labelApprova}</button>
-            <button class="dropdown-richiesta-item annulla" onclick="annullaRichiesta(${r.id})">❌ ${labelAnnulla}</button>
+            <button class="dropdown-richiesta-item approva" onclick="approvaRichiesta('${r.id}')">✅ ${labelApprova}</button>
+            <button class="dropdown-richiesta-item annulla" onclick="annullaRichiesta('${r.id}')">❌ ${labelAnnulla}</button>
           </div>
         </div>
       </div>
@@ -7377,7 +7377,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix86';
+const APP_VERSION = '2026-fix87';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
