@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix92';
+const APP_VERSION = '2026-fix93';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9587,14 +9587,13 @@ async function _assistenteChiediSelim(domanda, out, opzioni) {
 // Una riga di conversazione (domanda + eventuale risposta/fonte).
 function _assistenteDomandaHTML(d) {
   const ok = d.stato === 'risposta';
-  let h = '<div class="assistente-riga"><strong>' + _assistenteEsc(d.chi || '') + ':</strong> ' + _assistenteEsc(d.domanda || '') + '</div>';
+  let h = '<div class="chat-riga io"><div class="bolla bolla-io">' + _assistenteEsc(d.domanda || '') + '</div></div>';
   if (ok) {
-    h += '<div class="assistente-risposta-testo">' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
+    h += '<div class="chat-riga selim"><div class="bolla bolla-selim">' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div></div>';
     if (d.fonte) h += '<div class="assistente-fonte">Fonte: <a href="' + _assistenteEsc(d.fonte) + '" target="_blank" rel="noopener">' + _assistenteEsc(d.fonte) + '</a></div>';
   } else if (Date.now() - new Date(d.quando || 0).getTime() < 90000) {
-    // "Sta scrivendo" SOLO nei primi 90 secondi dall'invio: non resta
-    // fisso in attesa della risposta (fix92, chiesto da Adem).
-    h += '<div class="assistente-scrivendo">Selim sta scrivendo<i>.</i><i>.</i><i>.</i></div>';
+    // "Sta scrivendo" SOLO nei primi 90 secondi dall'invio (fix92).
+    h += '<div class="chat-riga selim"><div class="bolla bolla-selim assistente-scrivendo">Selim sta scrivendo<i>.</i><i>.</i><i>.</i></div></div>';
   }
   return h;
 }
