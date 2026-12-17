@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix94';
+const APP_VERSION = '2026-fix95';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9674,6 +9674,47 @@ function assistenteTendaApri() {
   t.setAttribute('aria-hidden', 'false');
   _tendaAvviaAscolto();
   _tendaRenderConversazione();
+}
+
+
+// ── FOTO → TRADUZIONE (fix95): il pulsante 📷 Foto scatta/apre una
+// foto, il testo viene letto SUL TELEFONO (OCR gratuito Tesseract,
+// la prima volta scarica il lettore da internet), poi parte come
+// domanda di traduzione normale.
+function assistenteTendaFoto() {
+  assistenteTendaTipo('traduzione');
+  const f = document.getElementById('assistente-tenda-foto');
+  if (f) f.click();
+}
+
+function _tendaCaricaScript(src) {
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = src; sc.onload = res; sc.onerror = rej;
+    document.head.appendChild(sc);
+  });
+}
+
+async function _tendaFotoScelta(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  const out = document.getElementById('assistente-tenda-risposta');
+  if (!file) return;
+  if (out) out.innerHTML = '📷 Leggo la foto…';
+  try {
+    if (typeof Tesseract === 'undefined') await _tendaCaricaScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js');
+    const url = URL.createObjectURL(file);
+    const r = await Tesseract.recognize(url, 'ita+eng+ron+tur+ara');
+    URL.revokeObjectURL(url);
+    const testo = ((r && r.data && r.data.text) || '').replace(/\s+\n/g, '\n').trim();
+    if (!testo) { if (out) out.innerHTML = '📷 Dalla foto non ho letto testo. Riprova con la foto più dritta e più vicina.'; return; }
+    const inp = document.getElementById('assistente-tenda-domanda');
+    if (inp) inp.value = 'Traduci in italiano questo testo letto da una foto: ' + testo.slice(0, 600);
+    if (out) out.innerHTML = '';
+    assistenteTendaChiedi();
+  } catch (e) {
+    if (out) out.innerHTML = '📷 Non riesco a leggere la foto adesso: la prima volta serve internet per scaricare il lettore.';
+  }
 }
 
 function assistenteTendaChiudi() {

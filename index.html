@@ -508,11 +508,13 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
         <button type="button" data-tipo="ricerca" onclick="assistenteTendaTipo('ricerca')">🔎 Ricerca</button>
         <button type="button" data-tipo="tecnica" onclick="assistenteTendaTipo('tecnica')">🔧 Tecnica</button>
         <button type="button" data-tipo="traduzione" onclick="assistenteTendaTipo('traduzione')">🌐 Traduci</button>
+        <button type="button" onclick="assistenteTendaFoto()">📷 Foto</button>
       </div>
       <div class="assistente-domanda-riga assistente-tenda-invio">
         <input type="text" id="assistente-tenda-domanda" placeholder="Scrivi qui la domanda…">
         <button class="assistente-invia" onclick="assistenteTendaChiedi()" aria-label="Invia">➤</button>
       </div>
+      <input type="file" id="assistente-tenda-foto" accept="image/*" capture="environment" style="display:none" onchange="_tendaFotoScelta(event)">
       <div id="assistente-tenda-risposta" class="assistente-risposta"></div>
     </div>
 
@@ -1652,7 +1654,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <div id="pagina3d-body" style="padding:10px"></div>
 </div>
 
-<script defer src="script.js?v=2026-fix94"></script>
+<script defer src="script.js?v=2026-fix95"></script>
 
 </body>
 </html>
