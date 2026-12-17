@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix91';
+const APP_VERSION = '2026-fix92';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9591,7 +9591,9 @@ function _assistenteDomandaHTML(d) {
   if (ok) {
     h += '<div class="assistente-risposta-testo">' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
     if (d.fonte) h += '<div class="assistente-fonte">Fonte: <a href="' + _assistenteEsc(d.fonte) + '" target="_blank" rel="noopener">' + _assistenteEsc(d.fonte) + '</a></div>';
-  } else {
+  } else if (Date.now() - new Date(d.quando || 0).getTime() < 90000) {
+    // "Sta scrivendo" SOLO nei primi 90 secondi dall'invio: non resta
+    // fisso in attesa della risposta (fix92, chiesto da Adem).
     h += '<div class="assistente-scrivendo">Selim sta scrivendo<i>.</i><i>.</i><i>.</i></div>';
   }
   return h;
@@ -9657,6 +9659,7 @@ function _assistenteRenderConversazione() {
 // Vale per admin e dipendenti; il dipendente vede solo le proprie
 // domande/risposte e il suo contesto è limitato ai propri dati.
 let _tendaTipoScelto = 'auto';
+let _tendaTimerScrivendo = null;
 
 function assistenteTendaTipo(tipo) {
   _tendaTipoScelto = tipo || 'auto';
@@ -9703,6 +9706,9 @@ function _tendaRenderConversazione() {
     ? _assistenteConversazioneHTML()
     : _assistenteConversazioneHTMLPer(utenteCorrente.username);
   box.scrollTop = box.scrollHeight;
+  if (_tendaTimerScrivendo) { clearTimeout(_tendaTimerScrivendo); _tendaTimerScrivendo = null; }
+  const fresca = _assistenteDomande.some(d => d.stato !== 'risposta' && Date.now() - new Date(d.quando || 0).getTime() < 90000);
+  if (fresca) _tendaTimerScrivendo = setTimeout(_tendaRenderConversazione, 95000);
 }
 
 async function assistenteTendaChiedi() {

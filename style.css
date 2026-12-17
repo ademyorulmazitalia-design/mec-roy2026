@@ -6366,7 +6366,7 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 .dark-mode .assistente-box h3, .dark-mode .assistente-sottotitolo { color: #7fe3b1; }
 .dark-mode .assistente-riga, .dark-mode .assistente-switch { border-bottom-color: #1e4d3f; }
 
-/* 2026-fix91: tenda pulita e fluida — solo "Assistente" + SELIM grande,
+/* 2026-fix92: tenda pulita e fluida — solo "Assistente" + SELIM grande,
    niente scritte intorno; in attesa si vede solo "sta scrivendo…". */
 .assistente-tenda { transition: transform .38s cubic-bezier(.32,.72,.24,1); }
 .assistente-tenda-titolo span { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
