@@ -6366,7 +6366,7 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 .dark-mode .assistente-box h3, .dark-mode .assistente-sottotitolo { color: #7fe3b1; }
 .dark-mode .assistente-riga, .dark-mode .assistente-switch { border-bottom-color: #1e4d3f; }
 
-/* 2026-fix95: tenda pulita e fluida — solo "Assistente" + SELIM grande,
+/* 2026-fix96: tenda pulita e fluida — solo "Assistente" + SELIM grande,
    niente scritte intorno; in attesa si vede solo "sta scrivendo…". */
 .assistente-tenda { transition: transform .38s cubic-bezier(.32,.72,.24,1); }
 .assistente-tenda-titolo span { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
@@ -6379,7 +6379,7 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 @keyframes assistentePunti { 0%, 60%, 100% { opacity: .15; } 30% { opacity: 1; } }
 .dark-mode .assistente-scrivendo { color: #7fe3b1; }
 
-/* 2026-fix95: chat Selim GLOSSY (anteprima approvata da Adem) —
+/* 2026-fix96: chat Selim GLOSSY (anteprima approvata da Adem) —
    testata verde lucida con logo mezzaluna, bolle lucide, invio rotondo. */
 .assistente-tenda-testa {
   background: linear-gradient(160deg, #00bfa5 0%, #00796b 45%, #004d40 100%);

@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix95';
+const APP_VERSION = '2026-fix96';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9570,6 +9570,7 @@ async function _assistenteChiediSelim(domanda, out, opzioni) {
     tipo = v.tipo;
     contesto = (tipo === 'dati_app') ? _assistenteContestoProprio() : '';
   }
+  if (opzioni.contestoFoto) contesto = opzioni.contestoFoto;
   const doc = _kadiCostruisciDomanda(domanda, chi, ruolo, contesto, new Date(), tipo);
   // La domanda si vede subito in conversazione, in attesa.
   _assistenteDomande = [Object.assign({ id: 'locale-' + Date.now() }, doc)].concat(_assistenteDomande).slice(0, 50);
@@ -9704,14 +9705,16 @@ async function _tendaFotoScelta(ev) {
   try {
     if (typeof Tesseract === 'undefined') await _tendaCaricaScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js');
     const url = URL.createObjectURL(file);
-    const r = await Tesseract.recognize(url, 'ita+eng+ron+tur+ara');
+    const r = await Tesseract.recognize(url, 'ita+eng+ron+tur');
     URL.revokeObjectURL(url);
     const testo = ((r && r.data && r.data.text) || '').replace(/\s+\n/g, '\n').trim();
     if (!testo) { if (out) out.innerHTML = '📷 Dalla foto non ho letto testo. Riprova con la foto più dritta e più vicina.'; return; }
-    const inp = document.getElementById('assistente-tenda-domanda');
-    if (inp) inp.value = 'Traduci in italiano questo testo letto da una foto: ' + testo.slice(0, 600);
     if (out) out.innerHTML = '';
-    assistenteTendaChiedi();
+    await _assistenteChiediSelim('📷 Foto da tradurre', out, {
+      tipoScelto: 'traduzione',
+      contestoFoto: 'Testo letto da una foto (OCR sul telefono, puo avere errori): ' + testo.slice(0, 900)
+    });
+    _tendaRenderConversazione();
   } catch (e) {
     if (out) out.innerHTML = '📷 Non riesco a leggere la foto adesso: la prima volta serve internet per scaricare il lettore.';
   }
