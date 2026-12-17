@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix88';
+const APP_VERSION = '2026-fix89';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9102,7 +9102,7 @@ window.addEventListener('offline', function () { occhioEventoLocale('offline', {
 // all'admin: i dipendenti non vedono né pulsante né pannello.
 // Le risposte sono locali e istantanee (nessuna AI esterna, nessun
 // costo): coprono errori, online e registrazioni di oggi; per il
-// resto Kadi risponde su WhatsApp leggendo lo stesso registro.
+// resto Selim risponde su WhatsApp leggendo lo stesso registro.
 let _assistenteEventi = [];
 let _assistenteUnsubEventi = null;
 const ASSISTENTE_TAB_NOMI = { registra: 'Registra Ore', richiedi: 'Richiedi', calendario: 'Calendario', modelli3d: '3D', 'numeri-mancanti': 'Numeri Mancanti', dipendenti: 'Dipendenti', commesse: 'Commesse', modifica: 'Modifica Ore', richieste: 'Richieste', assistente: 'Assistente' };
@@ -9227,7 +9227,7 @@ function apriAssistente() {
     '<label class="assistente-switch"><span>⚠️ Registra gli errori</span><input type="checkbox" id="ass-errori" ' + (s.errori !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
     '</div>' +
     '<div class="assistente-box"><h3>💬 Chiedi all\'assistente</h3>' +
-    '<div class="assistente-riga">Motore: <strong>' + ASSISTENTE_MOTORE + '</strong>' + (ASSISTENTE_MOTORE === 'KADI' ? ' — Kadi legge le domande al controllo automatico (ogni 15 minuti, 07:00–22:00): le risposte NON sono istantanee, compaiono qui sotto appena pronte.' : ' — Selim risponde dal telefono di casa; se è spento, ripiego sulle risposte base.') + '</div>' +
+    '<div class="assistente-riga">Motore: <strong>' + ASSISTENTE_MOTORE + '</strong>' + (ASSISTENTE_MOTORE === 'SELIM' ? ' — Selim legge le domande al controllo automatico (ogni 15 minuti, 07:00–22:00): le risposte NON sono istantanee, compaiono qui sotto appena pronte.' : ' — Selim risponde dal telefono di casa; se è spento, ripiego sulle risposte base.') + '</div>' +
     '<div class="assistente-domanda-riga"><select id="assistente-tipo" title="Tipo di domanda"><option value="auto">Auto</option><option value="dati_app">📊 Dati app</option><option value="ricerca">🔎 Ricerca</option><option value="tecnica">🔧 Tecnica</option><option value="traduzione">🌐 Traduzione</option></select><input type="text" id="assistente-domanda" placeholder="Es. ci sono errori? chi è online? chi ha registrato oggi?"><button class="btn-primary btn-piccolo" onclick="assistenteChiedi()">Chiedi</button></div>' +
     '<div id="assistente-risposta" class="assistente-risposta"></div>' +
     '<div id="assistente-conversazione"></div></div>' +
@@ -9280,20 +9280,20 @@ async function assistenteSalvaImpostazioni() {
 }
 // ── MOTORI DELL'ASSISTENTE ──
 // Decisione di Adem (17/12/2026): l'AI in MEC-ROY deve costare
-// ZERO euro, niente API a pagamento. E prima si collega KADI
+// ZERO euro, niente API a pagamento. E prima si collega SELIM
 // (l'assistente attuale), poi — quando Selim sarà pronto — si fa
 // il cambio motore con Selim. Interfaccia identica, cambia solo
 // chi risponde.
 // ★ UNICO punto di configurazione del motore:
-//   ASSISTENTE_MOTORE = 'KADI'  → le domande vanno nella collezione
+//   ASSISTENTE_MOTORE = 'SELIM'  → le domande vanno nella collezione
 //     Firestore `domande_assistente` con stato «in_attesa»; il
-//     controllo automatico (ogni 15 minuti) le legge, Kadi risponde
+//     controllo automatico (ogni 15 minuti) le legge, Selim risponde
 //     e scrive la risposta nello stesso documento. NON istantaneo:
 //     la risposta arriva entro il giro di controllo successivo.
 //   ASSISTENTE_MOTORE = 'SELIM' → chiamata diretta al ponte di
 //     Selim (sotto, SELIM_URL), con ripiego sulle risposte base.
-// Il cambio futuro Kadi→Selim è questa riga (+ SELIM_URL).
-const ASSISTENTE_MOTORE = 'KADI';
+// Il cambio futuro Selim→Selim è questa riga (+ SELIM_URL).
+const ASSISTENTE_MOTORE = 'SELIM';
 // Indirizzo HTTPS del ponte di Selim dato da Tailscale Funnel sul
 // nodo 1, es. 'https://note10-di-adem.<tailnet>.ts.net'
 // Vuoto = Selim non ancora collegato: col motore SELIM la casella
@@ -9372,9 +9372,9 @@ async function assistenteChiedi() {
   if (!inp || !out) return;
   const domanda = (inp.value || '').trim();
   if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
-  if (ASSISTENTE_MOTORE === 'KADI') {
+  if (ASSISTENTE_MOTORE === 'SELIM') {
     const selTipo = document.getElementById('assistente-tipo');
-    await _assistenteChiediKadi(domanda, out, { tipoScelto: selTipo ? selTipo.value : 'auto' });
+    await _assistenteChiediSelim(domanda, out, { tipoScelto: selTipo ? selTipo.value : 'auto' });
     inp.value = ''; return;
   }
   if (!SELIM_URL) {
@@ -9406,16 +9406,16 @@ function _assistenteChiediRegole(q) {
     const registrati = _assistenteRegistratiOggi();
     r = registrati.length ? 'Oggi hanno registrato le ore: <strong>' + registrati.map(_assistenteEsc).join(', ') + '</strong>' : 'Oggi non ha ancora registrato ore nessuno.';
   } else {
-    r = 'A questa non so rispondere da qui. So rispondere subito solo su: <strong>errori</strong>, <strong>chi è online</strong>, <strong>chi ha registrato oggi</strong>. Per il resto chiedi a Kadi su WhatsApp: legge lo stesso registro eventi e ti risponde da lì.';
+    r = 'A questa non so rispondere da qui. So rispondere subito solo su: <strong>errori</strong>, <strong>chi è online</strong>, <strong>chi ha registrato oggi</strong>. Per il resto chiedi a Selim su WhatsApp: legge lo stesso registro eventi e ti risponde da lì.';
   }
   return r;
 }
 
-// ── PONTE KADI (anteprima in copia di simulazione) ──────────────
-// Le domande per Kadi NON ricevono risposta dall'app: vengono
+// ── PONTE SELIM (anteprima in copia di simulazione) ──────────────
+// Le domande per Selim NON ricevono risposta dall'app: vengono
 // salvate su Firestore nella collezione `domande_assistente` con
 // stato 'in_attesa'. Il controllo automatico già attivo (ogni 15
-// minuti, lo stesso che legge `eventi_app`) le raccoglie, Kadi
+// minuti, lo stesso che legge `eventi_app`) le raccoglie, Selim
 // risponde e aggiorna lo stesso documento (stato 'risposta',
 // campo `risposta`, `quando_risposta`). L'app ascolta la collezione
 // e mostra la risposta nella conversazione qui sotto.
@@ -9433,7 +9433,7 @@ function _assistenteContesto() { return _assistenteContestoSelim(); }
 // sui dati dell'app. Tipi:
 //   'dati_app'   → solo le PROPRIE cose (ore, richieste, commesse,
 //                  schemi). Mai dati di altri dipendenti.
-//   'ricerca'    → ricerca web breve e di lavoro: Kadi cerca online
+//   'ricerca'    → ricerca web breve e di lavoro: Selim cerca online
 //                  e risponde in app con risposta breve + fonte.
 //   'tecnica'    → domanda tecnica di lavoro (cablaggio, motori,
 //                  componenti, sigle, schemi, misure): risposta
@@ -9532,12 +9532,12 @@ function _kadiCostruisciDomanda(domanda, chi, ruolo, contesto, ora, tipo) {
     risposta: '',
     fonte: '',
     quando_risposta: '',
-    motore: 'KADI',
+    motore: 'SELIM',
     contesto: String(contesto || '').slice(0, 3000)
   };
 }
 
-// Applicazione PURA della risposta di Kadi al documento domanda:
+// Applicazione PURA della risposta di Selim al documento domanda:
 // è la stessa forma che il controllo automatico scrive su Firestore.
 // `fonte` (opzionale) è l'indirizzo web da cui viene la risposta,
 // per i tipi ricerca/tecnica.
@@ -9551,7 +9551,7 @@ function _kadiApplicaRisposta(doc, testo, ora, fonte) {
   });
 }
 
-async function _assistenteChiediKadi(domanda, out, opzioni) {
+async function _assistenteChiediSelim(domanda, out, opzioni) {
   opzioni = opzioni || {};
   const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
   const chi = (utenteCorrente && utenteCorrente.username) || '';
@@ -9574,12 +9574,12 @@ async function _assistenteChiediKadi(domanda, out, opzioni) {
   // La domanda si vede subito in conversazione, in attesa.
   _assistenteDomande = [Object.assign({ id: 'locale-' + Date.now() }, doc)].concat(_assistenteDomande).slice(0, 50);
   _assistenteRenderConversazione();
-  out.innerHTML = '⏳ Domanda salvata (' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[tipo] || tipo) + '), è <strong>in attesa</strong>: Kadi la legge al prossimo controllo (ogni 15 minuti) e la risposta compare qui, in questa conversazione.';
+  out.innerHTML = '⏳ Domanda salvata (' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[tipo] || tipo) + '), è <strong>in attesa</strong>: Selim la legge al prossimo controllo (ogni 15 minuti) e la risposta compare qui, in questa conversazione.';
   try {
     if (typeof db === 'undefined' || !db) throw new Error('database non pronto');
     await db.collection('domande_assistente').add(doc);
   } catch (e) {
-    out.innerHTML = '<div class="assistente-riga">⚠️ Non sono riuscito a salvare la domanda per Kadi (' + _assistenteEsc(e.message || 'errore') + ').</div>' + (isAdmin ? _assistenteChiediRegole(domanda.toLowerCase()) : '');
+    out.innerHTML = '<div class="assistente-riga">⚠️ Non sono riuscito a salvare la domanda per Selim (' + _assistenteEsc(e.message || 'errore') + ').</div>' + (isAdmin ? _assistenteChiediRegole(domanda.toLowerCase()) : '');
   }
   return doc;
 }
@@ -9588,8 +9588,8 @@ async function _assistenteChiediKadi(domanda, out, opzioni) {
 function _assistenteDomandaHTML(d) {
   const ok = d.stato === 'risposta';
   const badge = ok
-    ? '<span class="assistente-stato assistente-stato-ok">🟢 Risposta di Kadi</span>'
-    : '<span class="assistente-stato assistente-stato-attesa">🟡 In attesa di Kadi</span>';
+    ? '<span class="assistente-stato assistente-stato-ok">🟢 Risposta di Selim</span>'
+    : '<span class="assistente-stato assistente-stato-attesa">🟡 In attesa di Selim</span>';
   const tipoBadge = d.tipo ? '<span class="assistente-tipo-badge">' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[d.tipo] || d.tipo) + '</span>' : '';
   let h = '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(d.quando) + '</span> ' + badge + tipoBadge + '<br><strong>' + _assistenteEsc(d.chi || '') + ':</strong> ' + _assistenteEsc(d.domanda || '') + '</div>';
   if (ok) {
@@ -9601,7 +9601,7 @@ function _assistenteDomandaHTML(d) {
 
 // HTML PURA della conversazione (testabile a secco).
 function _assistenteConversazioneHTML() {
-  if (!_assistenteDomande.length) return '<p class="text-muted">Nessuna domanda a Kadi ancora.</p>';
+  if (!_assistenteDomande.length) return '<p class="text-muted">Nessuna domanda a Selim ancora.</p>';
   return _assistenteDomande.map(_assistenteDomandaHTML).join('');
 }
 
@@ -9720,11 +9720,11 @@ async function assistenteTendaChiedi() {
   if (!inp || !out || !utenteCorrente) return;
   const domanda = (inp.value || '').trim();
   if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
-  if (ASSISTENTE_MOTORE !== 'KADI') {
-    out.innerHTML = 'In questa versione la tenda usa il motore KADI: domanda non inviata.';
+  if (ASSISTENTE_MOTORE !== 'SELIM') {
+    out.innerHTML = 'In questa versione la tenda usa il motore SELIM: domanda non inviata.';
     return;
   }
-  const salvata = await _assistenteChiediKadi(domanda, out, { tipoScelto: _tendaTipoScelto });
+  const salvata = await _assistenteChiediSelim(domanda, out, { tipoScelto: _tendaTipoScelto });
   if (salvata) inp.value = '';
   _tendaRenderConversazione();
 }
