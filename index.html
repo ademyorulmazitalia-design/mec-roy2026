@@ -491,6 +491,31 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
       </button>
     </nav>
 
+    <!-- TENDA ASSISTENTE ✦: linguetta sul bordo
+         destro, per admin E dipendenti. Il dipendente vede solo le
+         proprie cose; il pannello Assistente completo resta admin. -->
+    <button id="assistente-tenda-linguetta" class="assistente-tenda-linguetta" style="display:none" onclick="assistenteTendaApri()" aria-label="Apri l'assistente">✦</button>
+    <div id="assistente-tenda" class="assistente-tenda" aria-hidden="true">
+      <div class="assistente-tenda-testa">
+        <div><strong>✦ Assistente</strong><div class="assistente-tenda-sotto" id="assistente-tenda-sotto">Motore: KADI</div></div>
+        <button class="assistente-tenda-x" onclick="assistenteTendaChiudi()" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="assistente-tenda-info" id="assistente-tenda-info"></div>
+      <div id="assistente-tenda-conversazione" class="assistente-tenda-chat"></div>
+      <div class="assistente-tenda-tipi" id="assistente-tenda-tipi">
+        <button type="button" data-tipo="auto" class="attivo" onclick="assistenteTendaTipo('auto')">Auto</button>
+        <button type="button" data-tipo="dati_app" onclick="assistenteTendaTipo('dati_app')">📊 Le mie cose</button>
+        <button type="button" data-tipo="ricerca" onclick="assistenteTendaTipo('ricerca')">🔎 Ricerca</button>
+        <button type="button" data-tipo="tecnica" onclick="assistenteTendaTipo('tecnica')">🔧 Tecnica</button>
+        <button type="button" data-tipo="traduzione" onclick="assistenteTendaTipo('traduzione')">🌐 Traduci</button>
+      </div>
+      <div class="assistente-domanda-riga assistente-tenda-invio">
+        <input type="text" id="assistente-tenda-domanda" placeholder="Scrivi qui la domanda…">
+        <button class="btn-primary btn-piccolo" onclick="assistenteTendaChiedi()">Invia</button>
+      </div>
+      <div id="assistente-tenda-risposta" class="assistente-risposta"></div>
+    </div>
+
     <div id="panel-modelli3d" class="panel">
       <h2><i class="fas fa-cube"></i> Modelli 3D</h2>
       <p class="subtitle">Tocca un impianto per aprirlo. Gira col dito, pizzica per zoom.</p>
@@ -1627,7 +1652,7 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
   <div id="pagina3d-body" style="padding:10px"></div>
 </div>
 
-<script defer src="script.js?v=2026-fix87"></script>
+<script defer src="script.js?v=2026-fix88"></script>
 
 </body>
 </html>

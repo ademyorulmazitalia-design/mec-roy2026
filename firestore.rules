@@ -111,6 +111,45 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---- Ponte Kadi: domande all'assistente (anteprima) ----
+    // Domande di admin E dipendenti (dalla tenda ✦). La domanda
+    // nasce con stato 'in_attesa'; la risposta la scrive Kadi dal
+    // controllo automatico (console/SDK admin, fuori da queste
+    // regole). Niente password/token, testi limitati.
+    // LETTURA (decisione Adem): completa SOLO per l'admin (log
+    // «Domande e ricerche dipendenti»); il singolo dipendente può
+    // leggere SOLO le proprie domande (campo chi = suo username).
+    // L'username si ricava dall'email sintetica di Firebase Auth
+    // (<username normalizzato>@mec-roy.example.com).
+    // ⚠️ BOZZA da provare nel simulatore regole con gli account
+    // veri prima di pubblicare: se lo username salvato nei profili
+    // non coincide con la parte locale dell'email normalizzata,
+    // adeguare il confronto (o passare ai custom claim).
+    function mioUsername() {
+      return request.auth.token.email.split('@')[0];
+    }
+    function sonoAdmin() {
+      return exists(/databases/$(database)/documents/utenti/$(mioUsername()))
+        && get(/databases/$(database)/documents/utenti/$(mioUsername())).data.ruolo == 'admin';
+    }
+    match /domande_assistente/{id} {
+      allow read: if autenticato()
+        && (sonoAdmin() || resource.data.chi == mioUsername());
+      allow create: if autenticato()
+        && request.resource.data is map
+        && request.resource.data.size() <= 12
+        && !('password' in request.resource.data)
+        && !('token' in request.resource.data)
+        && request.resource.data.domanda is string
+        && request.resource.data.domanda.size() <= 500
+        && request.resource.data.stato == 'in_attesa'
+        && request.resource.data.chi == mioUsername()
+        && (!('tipo' in request.resource.data)
+            || request.resource.data.tipo in ['dati_app', 'ricerca', 'tecnica', 'traduzione']);
+      allow update: if autenticato() && documentoValido();
+      allow delete: if autenticato();
+    }
+
     // ---- Numeri Mancanti: pubblica per decisione aziendale ----
     // Lettura, creazione e aggiornamento senza login, con controlli
     // sulla forma del documento. Cancellazione solo da autenticati.

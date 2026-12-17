@@ -6304,6 +6304,49 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 .assistente-domanda-riga { display: flex; gap: 8px; }
 .assistente-domanda-riga input { flex: 1; min-width: 0; }
 .assistente-risposta { margin-top: 10px; font-size: 14px; }
+.assistente-stato { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; }
+.assistente-stato-attesa { background: #fff3cd; color: #7a5b00; }
+.assistente-stato-ok { background: #e2f6e9; color: #00695C; }
+.assistente-risposta-testo { font-size: 13px; padding: 2px 0 6px; word-break: break-word; }
+.assistente-tipo-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: #e8f5e9; color: #00695C; margin-left: 4px; }
+.assistente-fonte { font-size: 12px; padding: 0 0 6px; word-break: break-all; }
+.assistente-fonte a { color: #00875a; }
+/* ── Tenda assistente ✦: linguetta verde sul bordo
+   destro, la chat scorre dentro da destra. Per admin e dipendenti. */
+.assistente-tenda-linguetta {
+  position: fixed; right: 0; top: 45%; z-index: 2900;
+  width: 30px; height: 92px; padding: 0;
+  border: none; border-radius: 12px 0 0 12px;
+  background: #00c853; color: #fff; font-size: 19px; cursor: pointer;
+  box-shadow: -2px 2px 8px rgba(0,0,0,.25);
+}
+.assistente-tenda {
+  position: fixed; top: 0; right: 0; z-index: 2950;
+  width: min(88vw, 400px); height: 100dvh;
+  background: #fff; box-shadow: -4px 0 16px rgba(0,0,0,.3);
+  transform: translateX(105%); transition: transform .3s ease;
+  display: flex; flex-direction: column;
+}
+.assistente-tenda.aperta { transform: translateX(0); }
+.assistente-tenda-testa {
+  background: #00695C; color: #fff; padding: 13px 15px;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.assistente-tenda-sotto { font-size: 11px; opacity: .9; }
+.assistente-tenda-x { background: transparent; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 2px 6px; }
+.assistente-tenda-info { padding: 10px 12px; background: #e8f5e9; color: #1b5e20; font-size: 13px; }
+.assistente-tenda-info:empty { display: none; }
+.assistente-tenda-chat { flex: 1; overflow-y: auto; padding: 12px; }
+.assistente-tenda-tipi { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.assistente-tenda-tipi button {
+  padding: 7px 10px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  border: 1px solid #00695C; background: transparent; color: #00695C;
+}
+.assistente-tenda-tipi button.attivo { background: #00695C; color: #fff; }
+.assistente-tenda-invio { padding: 0 12px 6px; }
+.assistente-tenda .assistente-risposta { padding: 0 12px 12px; margin-top: 4px; }
+.dark-mode .assistente-tenda { background: #12352c; }
+.dark-mode .assistente-tenda-info { background: #1e4d3f; color: #c9f2da; }
 /* Viewer 3D: schermo intero DENTRO l'app e rotazione CSS 90° (2026-fix80).
    Niente Fullscreen API: nessun toast di sistema Android/Chrome. */
 #viewer3d-rot { position: relative; width: 100%; height: 70vh; }

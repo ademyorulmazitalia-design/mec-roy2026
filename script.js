@@ -1740,8 +1740,11 @@ function ripristinaTabPerRuolo(utente) {
     .forEach(el => { el.style.display = 'inline-block'; });
   set('tab-calendario', 'inline-block');
   set('tab-numeri-mancanti', 'inline-block');
-  // Assistente in-app: SOLO admin, i dipendenti non lo vedono mai.
+  // Pannello Assistente completo: SOLO admin, i dipendenti non lo vedono mai.
   set('tab-assistente', isAdmin ? 'inline-block' : 'none');
+  // Tenda assistente ✦: per admin E dipendenti. Il
+  // dipendente dalla tenda vede solo le proprie cose.
+  set('assistente-tenda-linguetta', 'block');
 }
 
 // Estrae la logica di configurazione UI (usata anche dal login biometrico)
@@ -7377,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix87';
+const APP_VERSION = '2026-fix88';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -7979,6 +7982,10 @@ function gestisciUscitaUI() {
   try {
     cancellaSessione();
     cancellaCacheAvvio();
+    // Tenda assistente: si chiude e la linguetta sparisce al logout.
+    if (typeof assistenteTendaChiudi === 'function') assistenteTendaChiudi();
+    const _ling = document.getElementById('assistente-tenda-linguetta');
+    if (_ling) _ling.style.display = 'none';
     mostraStatoAggiornamento(null);
     utenteCorrente = null;
     _nmProfiloVerificato = null;
@@ -9220,11 +9227,30 @@ function apriAssistente() {
     '<label class="assistente-switch"><span>⚠️ Registra gli errori</span><input type="checkbox" id="ass-errori" ' + (s.errori !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
     '</div>' +
     '<div class="assistente-box"><h3>💬 Chiedi all\'assistente</h3>' +
-    '<div class="assistente-domanda-riga"><input type="text" id="assistente-domanda" placeholder="Es. ci sono errori? chi è online? chi ha registrato oggi?"><button class="btn-primary btn-piccolo" onclick="assistenteChiedi()">Chiedi</button></div>' +
-    '<div id="assistente-risposta" class="assistente-risposta"></div></div>' +
+    '<div class="assistente-riga">Motore: <strong>' + ASSISTENTE_MOTORE + '</strong>' + (ASSISTENTE_MOTORE === 'KADI' ? ' — Kadi legge le domande al controllo automatico (ogni 15 minuti, 07:00–22:00): le risposte NON sono istantanee, compaiono qui sotto appena pronte.' : ' — Selim risponde dal telefono di casa; se è spento, ripiego sulle risposte base.') + '</div>' +
+    '<div class="assistente-domanda-riga"><select id="assistente-tipo" title="Tipo di domanda"><option value="auto">Auto</option><option value="dati_app">📊 Dati app</option><option value="ricerca">🔎 Ricerca</option><option value="tecnica">🔧 Tecnica</option><option value="traduzione">🌐 Traduzione</option></select><input type="text" id="assistente-domanda" placeholder="Es. ci sono errori? chi è online? chi ha registrato oggi?"><button class="btn-primary btn-piccolo" onclick="assistenteChiedi()">Chiedi</button></div>' +
+    '<div id="assistente-risposta" class="assistente-risposta"></div>' +
+    '<div id="assistente-conversazione"></div></div>' +
+    '<div class="assistente-box"><h3>📋 Domande e ricerche dipendenti</h3>' +
+    '<div class="assistente-riga">Solo tu (admin) vedi questa sezione: cosa hanno chiesto i dipendenti dalla tenda ✦, con le risposte date.</div>' +
+    '<div class="assistente-domanda-riga"><select id="assistente-log-filtro" onchange="_assistenteRenderLogDipendenti()"><option value="">Tutti i dipendenti</option></select></div>' +
+    '<div id="assistente-log-dipendenti"></div></div>' +
     '<div class="assistente-box"><h3>🕘 Attività recente di tutti</h3><div id="assistente-attivita"><p class="text-muted">⏳ Caricamento eventi...</p></div></div>';
   _assistenteRenderSessione();
   _assistenteRenderAttivita();
+  _assistenteRenderConversazione();
+  _assistenteRenderLogDipendenti();
+  if (!_assistenteUnsubDomande && typeof db !== 'undefined' && db) {
+    try {
+      _assistenteUnsubDomande = db.collection('domande_assistente').orderBy('quando', 'desc').limit(50)
+        .onSnapshot(snap => {
+          _assistenteDomande = [];
+          snap.forEach(d => { const o = d.data(); o.id = d.id; _assistenteDomande.push(o); });
+          _assistenteRenderConversazione();
+          _assistenteRenderLogDipendenti();
+        }, () => {});
+    } catch (e) { /* senza realtime la conversazione mostra le domande locali */ }
+  }
   if (!_assistenteUnsubEventi && typeof db !== 'undefined' && db) {
     try {
       _assistenteUnsubEventi = db.collection('eventi_app').orderBy('quando', 'desc').limit(30)
@@ -9252,11 +9278,121 @@ async function assistenteSalvaImpostazioni() {
     mostraAvviso('❌ Errore salvataggio impostazioni: ' + e.message);
   }
 }
-function assistenteChiedi() {
+// ── MOTORI DELL'ASSISTENTE ──
+// Decisione di Adem (17/12/2026): l'AI in MEC-ROY deve costare
+// ZERO euro, niente API a pagamento. E prima si collega KADI
+// (l'assistente attuale), poi — quando Selim sarà pronto — si fa
+// il cambio motore con Selim. Interfaccia identica, cambia solo
+// chi risponde.
+// ★ UNICO punto di configurazione del motore:
+//   ASSISTENTE_MOTORE = 'KADI'  → le domande vanno nella collezione
+//     Firestore `domande_assistente` con stato «in_attesa»; il
+//     controllo automatico (ogni 15 minuti) le legge, Kadi risponde
+//     e scrive la risposta nello stesso documento. NON istantaneo:
+//     la risposta arriva entro il giro di controllo successivo.
+//   ASSISTENTE_MOTORE = 'SELIM' → chiamata diretta al ponte di
+//     Selim (sotto, SELIM_URL), con ripiego sulle risposte base.
+// Il cambio futuro Kadi→Selim è questa riga (+ SELIM_URL).
+const ASSISTENTE_MOTORE = 'KADI';
+// Indirizzo HTTPS del ponte di Selim dato da Tailscale Funnel sul
+// nodo 1, es. 'https://note10-di-adem.<tailnet>.ts.net'
+// Vuoto = Selim non ancora collegato: col motore SELIM la casella
+// «Chiedi» risponde con le regole base di sempre, senza errori.
+const SELIM_URL = '';
+const SELIM_TIMEOUT_MS = 8000;
+
+// Riassunto compatto dei dati già caricati in app, da passare a
+// Selim come contesto: così risponde sui dati veri (ore di oggi,
+// chi ha registrato, richieste in attesa, ultimi errori dell'occhio).
+function _assistenteContestoSelim() {
+  const oggi = new Date().toISOString().slice(0, 10);
+  const righe = [];
+  const perUtente = {};
+  let totOggi = 0;
+  ((typeof dati !== 'undefined' && dati.registrazioni) || []).forEach(r => {
+    const d = (typeof dataISO === 'function') ? dataISO(r.data) : String(r.data || '').slice(0, 10);
+    if (d !== oggi) return;
+    const u = r.utente_id || r.username || r.utente || '';
+    if (!u) return;
+    const ore = (typeof oreRegistrazione === 'function') ? oreRegistrazione(r) : Number(r.ore || 0);
+    perUtente[u] = (perUtente[u] || 0) + ore;
+    totOggi += ore;
+  });
+  const nomi = Object.keys(perUtente).sort();
+  righe.push('Oggi (' + oggi + '): ore di lavoro registrate in totale ' + totOggi + '.');
+  righe.push(nomi.length
+    ? 'Hanno registrato ore oggi: ' + nomi.map(u => u + ' (' + perUtente[u] + ' ore)').join(', ') + '.'
+    : 'Oggi nessuno ha ancora registrato ore.');
+  const pend = ((typeof dati !== 'undefined' && dati.richieste) || []).filter(r => r.stato === 'pending');
+  righe.push('Richieste in attesa di approvazione: ' + pend.length + (pend.length
+    ? ' (' + pend.slice(0, 10).map(r => String(r.tipo || 'richiesta').replace(/_/g, ' ') + ' di ' + (r.utente_id || '')).join('; ') + ')'
+    : '') + '.');
+  const online = _assistenteOnline();
+  righe.push('Online negli ultimi 15 minuti: ' + (online.length ? online.join(', ') : 'nessuno') + '.');
+  const errs = _assistenteEventi.filter(e => e.tipo === 'errore_js' || e.tipo === 'login_errore').slice(0, 5);
+  righe.push(errs.length
+    ? 'Ultimi errori registrati dall\'occhio: ' + errs.map(e => (e.utente || '') + ' — ' + _assistenteDescrivi(e.tipo, e.dettaglio)).join('; ') + '.'
+    : 'Nessun errore tra gli ultimi eventi registrati.');
+  return righe.join('\n');
+}
+
+// Chiamata al ponte di Selim. Se fallisce (telefono spento, rete,
+// timeout) lancia un errore: chi chiama ripiega sulle risposte base.
+async function _assistenteChiediSelim(domanda, contesto) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SELIM_TIMEOUT_MS);
+  try {
+    const res = await fetch(SELIM_URL.replace(/\/+$/, '') + '/v1/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'selim',
+        messages: [
+          { role: 'system', content: 'Sei Selim, l\'assistente interno dell\'app MEC-ROY (azienda di cablaggio impianti industriali). Rispondi in italiano semplice e breve, SOLO con i dati qui sotto: se una cosa non c\'è nei dati, dillo e non inventare.\n\nDATI APP:\n' + contesto },
+          { role: 'user', content: domanda }
+        ],
+        max_tokens: 300,
+        temperature: 0.2
+      })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!txt) throw new Error('risposta vuota');
+    return String(txt);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function assistenteChiedi() {
   const inp = document.getElementById('assistente-domanda');
   const out = document.getElementById('assistente-risposta');
   if (!inp || !out) return;
-  const q = (inp.value || '').toLowerCase();
+  const domanda = (inp.value || '').trim();
+  if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
+  if (ASSISTENTE_MOTORE === 'KADI') {
+    const selTipo = document.getElementById('assistente-tipo');
+    await _assistenteChiediKadi(domanda, out, { tipoScelto: selTipo ? selTipo.value : 'auto' });
+    inp.value = ''; return;
+  }
+  if (!SELIM_URL) {
+    out.innerHTML = '<div class="assistente-riga">🤖 Selim non è ancora collegato a questa anteprima: risposta base.</div>' + _assistenteChiediRegole(domanda.toLowerCase());
+    return;
+  }
+  out.innerHTML = '⏳ Chiedo a Selim...';
+  try {
+    const txt = await _assistenteChiediSelim(domanda, _assistenteContestoSelim());
+    out.innerHTML = '<strong>🤖 Selim:</strong><br>' + _assistenteEsc(txt).replace(/\n/g, '<br>');
+  } catch (e) {
+    out.innerHTML = '<div class="assistente-riga">⚠️ Selim non raggiungibile, risposta base:</div>' + _assistenteChiediRegole(domanda.toLowerCase());
+  }
+}
+
+// Risposte a regole di sempre (errori / online / registrazioni oggi):
+// restano come ripiego automatico quando Selim non risponde.
+function _assistenteChiediRegole(q) {
   let r = '';
   if (/error|problem|guast/.test(q)) {
     const errs = _assistenteEventi.filter(e => e.tipo === 'errore_js' || e.tipo === 'login_errore');
@@ -9272,7 +9408,325 @@ function assistenteChiedi() {
   } else {
     r = 'A questa non so rispondere da qui. So rispondere subito solo su: <strong>errori</strong>, <strong>chi è online</strong>, <strong>chi ha registrato oggi</strong>. Per il resto chiedi a Kadi su WhatsApp: legge lo stesso registro eventi e ti risponde da lì.';
   }
-  out.innerHTML = r;
+  return r;
+}
+
+// ── PONTE KADI (anteprima in copia di simulazione) ──────────────
+// Le domande per Kadi NON ricevono risposta dall'app: vengono
+// salvate su Firestore nella collezione `domande_assistente` con
+// stato 'in_attesa'. Il controllo automatico già attivo (ogni 15
+// minuti, lo stesso che legge `eventi_app`) le raccoglie, Kadi
+// risponde e aggiorna lo stesso documento (stato 'risposta',
+// campo `risposta`, `quando_risposta`). L'app ascolta la collezione
+// e mostra la risposta nella conversazione qui sotto.
+// Procedura operativa completa: report/ponte-kadi.md
+// Tempi onesti: risposta entro il giro di controllo successivo
+// (controllo attivo 07:00–22:00); di notte si risponde la mattina.
+let _assistenteDomande = [];
+let _assistenteUnsubDomande = null;
+
+// Contesto dati generico (stesso riassunto usato per Selim).
+function _assistenteContesto() { return _assistenteContestoSelim(); }
+
+// ── TIPI DI DOMANDA (decisione Adem 17/12/2026) ────────────────
+// Anche i DIPENDENTI possono chiedere, dalla tenda ✦, e non solo
+// sui dati dell'app. Tipi:
+//   'dati_app'   → solo le PROPRIE cose (ore, richieste, commesse,
+//                  schemi). Mai dati di altri dipendenti.
+//   'ricerca'    → ricerca web breve e di lavoro: Kadi cerca online
+//                  e risponde in app con risposta breve + fonte.
+//   'tecnica'    → domanda tecnica di lavoro (cablaggio, motori,
+//                  componenti, sigle, schemi, misure): risposta
+//                  tecnica, con fonte se viene dal web.
+//   'traduzione' → traduzione di parole/frasi di lavoro e messaggi
+//                  brevi (dipendenti IT/EN/RO/SQ/TR/AR).
+// Scelta semplice in chat (chip Auto/Dati/Ricerca/Tecnica/Traduci)
+// oppure classificazione automatica qui sotto. Per l'admin non
+// c'è limite di argomento; per i dipendenti valgono i limiti
+// scritti nella procedura (report/ponte-kadi.md).
+const ASSISTENTE_TIPI = ['dati_app', 'ricerca', 'tecnica', 'traduzione'];
+const ASSISTENTE_TIPO_NOMI = { dati_app: '📊 Dati app', ricerca: '🔎 Ricerca', tecnica: '🔧 Tecnica', traduzione: '🌐 Traduzione' };
+
+// Classificazione PURA del tipo: la scelta esplicita vince,
+// altrimenti decide il testo della domanda.
+function _kadiClassificaTipo(domanda, scelta) {
+  if (scelta && ASSISTENTE_TIPI.indexOf(scelta) >= 0) return scelta;
+  const q = String(domanda || '').toLowerCase();
+  if (/traduci|traduzione|come si dice|come si scrive|in (inglese|italiano|rumeno|albanese|turco|arabo|francese|tedesco|spagnolo)\b|translate|what does .* mean|che vuol dire .* in /.test(q)) return 'traduzione';
+  // Ricerca esplicita («cerca online…», prezzi, dove comprare) vince
+  // sulle parole tecniche: se chiede di cercare, è una ricerca web.
+  if (/cerca (online|su internet|sul web)|ricerca online|prezzo|quanto costa|dove (compro|trovo|si compra)/.test(q)) return 'ricerca';
+  if (/cablag|motor|stella|triangolo|inverter|sensor|fotocellul|component|sigla|schema|morsett|contattor|relè|rele\b|fusibil|sezione (del )?cavo|awg|ohm|volt|ampere|trifase|monofase|misura|quanto (misura|è lungo|è grande)|collegamento|collegare|plc|siemens|fanuc/.test(q)) return 'tecnica';
+  if (/cerca|ricerca|online|internet|web|sito|notizie|meteo/.test(q)) return 'ricerca';
+  return 'dati_app';
+}
+
+// Vero se la domanda nomina un ALTRO utente conosciuto (controllo
+// PURO: nomiAltri = username degli altri utenti dell'app).
+function _kadiDomandaSuAltri(domanda, nomiAltri) {
+  const q = ' ' + String(domanda || '').toLowerCase().replace(/[^a-zàèéìòù0-9]+/gi, ' ') + ' ';
+  return (nomiAltri || []).some(n => {
+    const nome = String(n || '').toLowerCase().trim();
+    return nome && q.indexOf(' ' + nome + ' ') >= 0;
+  });
+}
+
+// Valutazione PURA di una domanda da dipendente: classifica il tipo
+// e blocca le domande sui dati di un altro dipendente (non vengono
+// nemmeno salvate). Per l'admin non si applica.
+function _kadiValutaDomandaDipendente(domanda, chi, nomiAltri, scelta) {
+  const tipo = _kadiClassificaTipo(domanda, scelta);
+  if (tipo === 'dati_app' && _kadiDomandaSuAltri(domanda, nomiAltri)) {
+    return { ok: false, tipo: tipo, motivo: 'dati_altri' };
+  }
+  return { ok: true, tipo: tipo, motivo: '' };
+}
+
+// Contesto PURO per il dipendente: SOLO le sue registrazioni e le
+// sue richieste (mai quelle degli altri).
+function _kadiContestoDipendente(registrazioni, richieste, username, oggi) {
+  const mie = (registrazioni || []).filter(r => (r.utente_id || r.username || r.utente) === username);
+  let totOggi = 0, totMese = 0;
+  mie.forEach(r => {
+    const d = String(r.data || '').slice(0, 10);
+    const ore = Number(r.ore || 0);
+    if (d === oggi) totOggi += ore;
+    if (d.slice(0, 7) === String(oggi).slice(0, 7)) totMese += ore;
+  });
+  const mieRichieste = (richieste || []).filter(r => (r.utente_id || r.username || r.utente) === username);
+  const pend = mieRichieste.filter(r => r.stato === 'pending').length;
+  return 'Dipendente: ' + username + '. Sue ore di oggi (' + oggi + '): ' + totOggi +
+    '. Sue ore questo mese: ' + totMese +
+    '. Sue richieste totali: ' + mieRichieste.length + ', in attesa: ' + pend + '.' +
+    ' (Contesto limitato: contiene SOLO i dati di questo dipendente.)';
+}
+
+// Contesto proprio letto dai dati globali dell'app (dipendente).
+function _assistenteContestoProprio() {
+  const oggi = new Date().toISOString().slice(0, 10);
+  return _kadiContestoDipendente(
+    (typeof dati !== 'undefined' && dati.registrazioni) || [],
+    (typeof dati !== 'undefined' && dati.richieste) || [],
+    (utenteCorrente && utenteCorrente.username) || '', oggi);
+}
+
+// Username degli altri utenti (per il blocco domande sui dati altrui).
+function _assistenteNomiAltri() {
+  const io = (utenteCorrente && utenteCorrente.username) || '';
+  return (((typeof dati !== 'undefined' && dati.utenti) || []))
+    .map(u => u.username).filter(n => n && n !== io);
+}
+
+// Costruzione PURA del documento domanda (testabile a secco).
+// Campi: 12 al massimo, come chiedono le regole Firestore.
+function _kadiCostruisciDomanda(domanda, chi, ruolo, contesto, ora, tipo) {
+  const iso = (ora || new Date()).toISOString();
+  return {
+    domanda: String(domanda || '').slice(0, 500),
+    chi: String(chi || '').slice(0, 80),
+    ruolo: String(ruolo || '').slice(0, 20),
+    tipo: (ASSISTENTE_TIPI.indexOf(tipo) >= 0 ? tipo : 'dati_app'),
+    quando: iso,
+    data: iso.slice(0, 10),
+    stato: 'in_attesa',
+    risposta: '',
+    fonte: '',
+    quando_risposta: '',
+    motore: 'KADI',
+    contesto: String(contesto || '').slice(0, 3000)
+  };
+}
+
+// Applicazione PURA della risposta di Kadi al documento domanda:
+// è la stessa forma che il controllo automatico scrive su Firestore.
+// `fonte` (opzionale) è l'indirizzo web da cui viene la risposta,
+// per i tipi ricerca/tecnica.
+function _kadiApplicaRisposta(doc, testo, ora, fonte) {
+  const iso = (ora || new Date()).toISOString();
+  return Object.assign({}, doc, {
+    stato: 'risposta',
+    risposta: String(testo || '').slice(0, 4000),
+    fonte: String(fonte || '').slice(0, 500),
+    quando_risposta: iso
+  });
+}
+
+async function _assistenteChiediKadi(domanda, out, opzioni) {
+  opzioni = opzioni || {};
+  const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
+  const chi = (utenteCorrente && utenteCorrente.username) || '';
+  const ruolo = (utenteCorrente && utenteCorrente.ruolo) || '';
+  let tipo, contesto;
+  if (isAdmin) {
+    tipo = _kadiClassificaTipo(domanda, opzioni.tipoScelto);
+    contesto = _assistenteContesto();
+  } else {
+    // Dipendente: valutazione con blocco dati altrui PRIMA di salvare.
+    const v = _kadiValutaDomandaDipendente(domanda, chi, _assistenteNomiAltri(), opzioni.tipoScelto);
+    if (!v.ok) {
+      out.innerHTML = '⛔ Questo riguarda un altro dipendente: io posso vedere solo le tue cose. Per i dati degli altri chiedi ad Adem.';
+      return null;
+    }
+    tipo = v.tipo;
+    contesto = (tipo === 'dati_app') ? _assistenteContestoProprio() : '';
+  }
+  const doc = _kadiCostruisciDomanda(domanda, chi, ruolo, contesto, new Date(), tipo);
+  // La domanda si vede subito in conversazione, in attesa.
+  _assistenteDomande = [Object.assign({ id: 'locale-' + Date.now() }, doc)].concat(_assistenteDomande).slice(0, 50);
+  _assistenteRenderConversazione();
+  out.innerHTML = '⏳ Domanda salvata (' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[tipo] || tipo) + '), è <strong>in attesa</strong>: Kadi la legge al prossimo controllo (ogni 15 minuti) e la risposta compare qui, in questa conversazione.';
+  try {
+    if (typeof db === 'undefined' || !db) throw new Error('database non pronto');
+    await db.collection('domande_assistente').add(doc);
+  } catch (e) {
+    out.innerHTML = '<div class="assistente-riga">⚠️ Non sono riuscito a salvare la domanda per Kadi (' + _assistenteEsc(e.message || 'errore') + ').</div>' + (isAdmin ? _assistenteChiediRegole(domanda.toLowerCase()) : '');
+  }
+  return doc;
+}
+
+// Una riga di conversazione (domanda + eventuale risposta/fonte).
+function _assistenteDomandaHTML(d) {
+  const ok = d.stato === 'risposta';
+  const badge = ok
+    ? '<span class="assistente-stato assistente-stato-ok">🟢 Risposta di Kadi</span>'
+    : '<span class="assistente-stato assistente-stato-attesa">🟡 In attesa di Kadi</span>';
+  const tipoBadge = d.tipo ? '<span class="assistente-tipo-badge">' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[d.tipo] || d.tipo) + '</span>' : '';
+  let h = '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(d.quando) + '</span> ' + badge + tipoBadge + '<br><strong>' + _assistenteEsc(d.chi || '') + ':</strong> ' + _assistenteEsc(d.domanda || '') + '</div>';
+  if (ok) {
+    h += '<div class="assistente-risposta-testo"><span class="assistente-ora">' + _assistenteOra(d.quando_risposta) + '</span><br>' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
+    if (d.fonte) h += '<div class="assistente-fonte">Fonte: <a href="' + _assistenteEsc(d.fonte) + '" target="_blank" rel="noopener">' + _assistenteEsc(d.fonte) + '</a></div>';
+  }
+  return h;
+}
+
+// HTML PURA della conversazione (testabile a secco).
+function _assistenteConversazioneHTML() {
+  if (!_assistenteDomande.length) return '<p class="text-muted">Nessuna domanda a Kadi ancora.</p>';
+  return _assistenteDomande.map(_assistenteDomandaHTML).join('');
+}
+
+// HTML PURA della conversazione di UN utente (la tenda del
+// dipendente mostra solo le sue domande/risposte).
+function _assistenteConversazioneHTMLPer(chi) {
+  const mie = _assistenteDomande.filter(d => d.chi === chi);
+  if (!mie.length) return '<p class="text-muted">Nessuna domanda ancora. Scrivi qui sotto: ore tue, ricerche di lavoro, cose tecniche, traduzioni.</p>';
+  return mie.map(_assistenteDomandaHTML).join('');
+}
+
+// ── LOG ADMIN: domande e ricerche dei dipendenti ───────────────
+// Sezione SOLO admin nel pannello Assistente: cosa hanno chiesto
+// i dipendenti (chi, quando, tipo, domanda, risposta). I dipendenti
+// non vedono né la sezione né le domande altrui: l'HTML per un
+// ruolo non admin è vuoto (funzione PURA, testabile a secco).
+function _assistenteLogDipendentiHTML(domande, filtro, ruolo) {
+  if (ruolo !== 'admin') return '';
+  const deiDip = (domande || []).filter(d => d.ruolo === 'dipendente' && (!filtro || d.chi === filtro));
+  if (!deiDip.length) return '<p class="text-muted">Nessuna domanda dai dipendenti' + (filtro ? ' per questo filtro' : '') + '.</p>';
+  return deiDip.map(d => {
+    const ok = d.stato === 'risposta';
+    const tipoBadge = '<span class="assistente-tipo-badge">' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[d.tipo] || d.tipo || 'dati_app') + '</span>';
+    let h = '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(d.quando) + '</span> <strong>' + _assistenteEsc(d.chi || '') + '</strong> ' + tipoBadge + (ok ? '' : ' <span class="assistente-stato assistente-stato-attesa">🟡 in attesa</span>') + '<br>' + _assistenteEsc(d.domanda || '') + '</div>';
+    if (ok) {
+      h += '<div class="assistente-risposta-testo">' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
+      if (d.fonte) h += '<div class="assistente-fonte">Fonte: ' + _assistenteEsc(d.fonte) + '</div>';
+    }
+    return h;
+  }).join('');
+}
+
+function _assistenteRenderLogDipendenti() {
+  const box = document.getElementById('assistente-log-dipendenti');
+  if (!box || !utenteCorrente || utenteCorrente.ruolo !== 'admin') return;
+  const sel = document.getElementById('assistente-log-filtro');
+  // Popola il filtro con i dipendenti che hanno già chiesto qualcosa.
+  if (sel) {
+    const nomi = [];
+    _assistenteDomande.forEach(d => { if (d.ruolo === 'dipendente' && d.chi && nomi.indexOf(d.chi) < 0) nomi.push(d.chi); });
+    const attuale = sel.value;
+    sel.innerHTML = '<option value="">Tutti i dipendenti</option>' + nomi.sort().map(n => '<option value="' + _assistenteEsc(n) + '"' + (n === attuale ? ' selected' : '') + '>' + _assistenteEsc(n) + '</option>').join('');
+  }
+  box.innerHTML = _assistenteLogDipendentiHTML(_assistenteDomande, sel ? sel.value : '', 'admin');
+}
+
+function _assistenteRenderConversazione() {
+  const box = document.getElementById('assistente-conversazione');
+  if (box) box.innerHTML = _assistenteConversazioneHTML();
+  _tendaRenderConversazione();
+}
+
+// ── TENDA ASSISTENTE ✦ (anteprima) ─────────────────────────────
+// Linguetta verde sul bordo destro: tocco → la chat scorre dentro.
+// Vale per admin e dipendenti; il dipendente vede solo le proprie
+// domande/risposte e il suo contesto è limitato ai propri dati.
+let _tendaTipoScelto = 'auto';
+
+function assistenteTendaTipo(tipo) {
+  _tendaTipoScelto = tipo || 'auto';
+  document.querySelectorAll('#assistente-tenda-tipi button').forEach(b => {
+    b.classList.toggle('attivo', b.getAttribute('data-tipo') === _tendaTipoScelto);
+  });
+}
+
+function assistenteTendaApri() {
+  const t = document.getElementById('assistente-tenda');
+  if (!t || !utenteCorrente) return;
+  const sotto = document.getElementById('assistente-tenda-sotto');
+  if (sotto) sotto.textContent = 'Motore: ' + ASSISTENTE_MOTORE + ' · risposte al controllo ogni 15 min (07:00–22:00), non istantanee';
+  const info = document.getElementById('assistente-tenda-info');
+  if (info) {
+    info.textContent = utenteCorrente.ruolo === 'admin'
+      ? 'Sei admin: vedi tutto. Da qui chiedi come dal pannello Assistente.'
+      : 'Ciao ' + utenteCorrente.username + ': qui vedi solo le tue cose. Puoi chiedere ore tue, ricerche di lavoro, cose tecniche e traduzioni.';
+  }
+  t.classList.add('aperta');
+  t.setAttribute('aria-hidden', 'false');
+  _tendaAvviaAscolto();
+  _tendaRenderConversazione();
+}
+
+function assistenteTendaChiudi() {
+  const t = document.getElementById('assistente-tenda');
+  if (!t) return;
+  t.classList.remove('aperta');
+  t.setAttribute('aria-hidden', 'true');
+}
+
+// Ascolto realtime delle domande (condiviso col pannello admin):
+// il dipendente riceve la collezione ma la tenda mostra solo le sue.
+function _tendaAvviaAscolto() {
+  if (_assistenteUnsubDomande || typeof db === 'undefined' || !db) return;
+  try {
+    _assistenteUnsubDomande = db.collection('domande_assistente').orderBy('quando', 'desc').limit(50)
+      .onSnapshot(snap => {
+        _assistenteDomande = [];
+        snap.forEach(d => { const o = d.data(); o.id = d.id; _assistenteDomande.push(o); });
+        _assistenteRenderConversazione();
+        _assistenteRenderLogDipendenti();
+      }, () => {});
+  } catch (e) { /* senza realtime la tenda mostra le domande locali */ }
+}
+
+function _tendaRenderConversazione() {
+  const box = document.getElementById('assistente-tenda-conversazione');
+  if (!box || !utenteCorrente) return;
+  box.innerHTML = utenteCorrente.ruolo === 'admin'
+    ? _assistenteConversazioneHTML()
+    : _assistenteConversazioneHTMLPer(utenteCorrente.username);
+}
+
+async function assistenteTendaChiedi() {
+  const inp = document.getElementById('assistente-tenda-domanda');
+  const out = document.getElementById('assistente-tenda-risposta');
+  if (!inp || !out || !utenteCorrente) return;
+  const domanda = (inp.value || '').trim();
+  if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
+  if (ASSISTENTE_MOTORE !== 'KADI') {
+    out.innerHTML = 'In questa versione la tenda usa il motore KADI: domanda non inviata.';
+    return;
+  }
+  const salvata = await _assistenteChiediKadi(domanda, out, { tipoScelto: _tendaTipoScelto });
+  if (salvata) inp.value = '';
+  _tendaRenderConversazione();
 }
 
 // ── Commesse 3D / Schema / Modifica (2026-fix76) ─────────────────
