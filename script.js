@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix89';
+const APP_VERSION = '2026-fix90';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9574,7 +9574,7 @@ async function _assistenteChiediSelim(domanda, out, opzioni) {
   // La domanda si vede subito in conversazione, in attesa.
   _assistenteDomande = [Object.assign({ id: 'locale-' + Date.now() }, doc)].concat(_assistenteDomande).slice(0, 50);
   _assistenteRenderConversazione();
-  out.innerHTML = '⏳ Domanda salvata (' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[tipo] || tipo) + '), è <strong>in attesa</strong>: Selim la legge al prossimo controllo (ogni 15 minuti) e la risposta compare qui, in questa conversazione.';
+  out.innerHTML = '';
   try {
     if (typeof db === 'undefined' || !db) throw new Error('database non pronto');
     await db.collection('domande_assistente').add(doc);
@@ -9587,21 +9587,19 @@ async function _assistenteChiediSelim(domanda, out, opzioni) {
 // Una riga di conversazione (domanda + eventuale risposta/fonte).
 function _assistenteDomandaHTML(d) {
   const ok = d.stato === 'risposta';
-  const badge = ok
-    ? '<span class="assistente-stato assistente-stato-ok">🟢 Risposta di Selim</span>'
-    : '<span class="assistente-stato assistente-stato-attesa">🟡 In attesa di Selim</span>';
-  const tipoBadge = d.tipo ? '<span class="assistente-tipo-badge">' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[d.tipo] || d.tipo) + '</span>' : '';
-  let h = '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(d.quando) + '</span> ' + badge + tipoBadge + '<br><strong>' + _assistenteEsc(d.chi || '') + ':</strong> ' + _assistenteEsc(d.domanda || '') + '</div>';
+  let h = '<div class="assistente-riga"><strong>' + _assistenteEsc(d.chi || '') + ':</strong> ' + _assistenteEsc(d.domanda || '') + '</div>';
   if (ok) {
-    h += '<div class="assistente-risposta-testo"><span class="assistente-ora">' + _assistenteOra(d.quando_risposta) + '</span><br>' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
+    h += '<div class="assistente-risposta-testo">' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
     if (d.fonte) h += '<div class="assistente-fonte">Fonte: <a href="' + _assistenteEsc(d.fonte) + '" target="_blank" rel="noopener">' + _assistenteEsc(d.fonte) + '</a></div>';
+  } else {
+    h += '<div class="assistente-scrivendo">Selim sta scrivendo<i>.</i><i>.</i><i>.</i></div>';
   }
   return h;
 }
 
 // HTML PURA della conversazione (testabile a secco).
 function _assistenteConversazioneHTML() {
-  if (!_assistenteDomande.length) return '<p class="text-muted">Nessuna domanda a Selim ancora.</p>';
+  if (!_assistenteDomande.length) return '<p class="text-muted">Nessuna domanda ancora.</p>';
   return _assistenteDomande.map(_assistenteDomandaHTML).join('');
 }
 
@@ -9609,7 +9607,7 @@ function _assistenteConversazioneHTML() {
 // dipendente mostra solo le sue domande/risposte).
 function _assistenteConversazioneHTMLPer(chi) {
   const mie = _assistenteDomande.filter(d => d.chi === chi);
-  if (!mie.length) return '<p class="text-muted">Nessuna domanda ancora. Scrivi qui sotto: ore tue, ricerche di lavoro, cose tecniche, traduzioni.</p>';
+  if (!mie.length) return '<p class="text-muted">Nessuna domanda ancora.</p>';
   return mie.map(_assistenteDomandaHTML).join('');
 }
 
@@ -9625,7 +9623,7 @@ function _assistenteLogDipendentiHTML(domande, filtro, ruolo) {
   return deiDip.map(d => {
     const ok = d.stato === 'risposta';
     const tipoBadge = '<span class="assistente-tipo-badge">' + _assistenteEsc(ASSISTENTE_TIPO_NOMI[d.tipo] || d.tipo || 'dati_app') + '</span>';
-    let h = '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(d.quando) + '</span> <strong>' + _assistenteEsc(d.chi || '') + '</strong> ' + tipoBadge + (ok ? '' : ' <span class="assistente-stato assistente-stato-attesa">🟡 in attesa</span>') + '<br>' + _assistenteEsc(d.domanda || '') + '</div>';
+    let h = '<div class="assistente-riga"><span class="assistente-ora">' + _assistenteOra(d.quando) + '</span> <strong>' + _assistenteEsc(d.chi || '') + '</strong> ' + tipoBadge + (ok ? '' : ' · sta scrivendo…') + '<br>' + _assistenteEsc(d.domanda || '') + '</div>';
     if (ok) {
       h += '<div class="assistente-risposta-testo">' + _assistenteEsc(d.risposta || '').replace(/\n/g, '<br>') + '</div>';
       if (d.fonte) h += '<div class="assistente-fonte">Fonte: ' + _assistenteEsc(d.fonte) + '</div>';
@@ -9670,14 +9668,6 @@ function assistenteTendaTipo(tipo) {
 function assistenteTendaApri() {
   const t = document.getElementById('assistente-tenda');
   if (!t || !utenteCorrente) return;
-  const sotto = document.getElementById('assistente-tenda-sotto');
-  if (sotto) sotto.textContent = 'Motore: ' + ASSISTENTE_MOTORE + ' · risposte al controllo ogni 15 min (07:00–22:00), non istantanee';
-  const info = document.getElementById('assistente-tenda-info');
-  if (info) {
-    info.textContent = utenteCorrente.ruolo === 'admin'
-      ? 'Sei admin: vedi tutto. Da qui chiedi come dal pannello Assistente.'
-      : 'Ciao ' + utenteCorrente.username + ': qui vedi solo le tue cose. Puoi chiedere ore tue, ricerche di lavoro, cose tecniche e traduzioni.';
-  }
   t.classList.add('aperta');
   t.setAttribute('aria-hidden', 'false');
   _tendaAvviaAscolto();
@@ -9712,6 +9702,7 @@ function _tendaRenderConversazione() {
   box.innerHTML = utenteCorrente.ruolo === 'admin'
     ? _assistenteConversazioneHTML()
     : _assistenteConversazioneHTMLPer(utenteCorrente.username);
+  box.scrollTop = box.scrollHeight;
 }
 
 async function assistenteTendaChiedi() {

@@ -6365,3 +6365,16 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 .dark-mode .assistente-box { background: #12352c; border-color: #1e4d3f; }
 .dark-mode .assistente-box h3, .dark-mode .assistente-sottotitolo { color: #7fe3b1; }
 .dark-mode .assistente-riga, .dark-mode .assistente-switch { border-bottom-color: #1e4d3f; }
+
+/* 2026-fix90: tenda pulita e fluida — solo "Assistente" + SELIM grande,
+   niente scritte intorno; in attesa si vede solo "sta scrivendo…". */
+.assistente-tenda { transition: transform .38s cubic-bezier(.32,.72,.24,1); }
+.assistente-tenda-titolo span { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
+.assistente-tenda-titolo strong { display: block; font-size: 27px; line-height: 1.1; letter-spacing: .05em; }
+.assistente-tenda-chat { scroll-behavior: smooth; }
+.assistente-scrivendo { color: #2e7d32; font-style: italic; padding: 2px 0 10px; }
+.assistente-scrivendo i { font-style: italic; animation: assistentePunti 1.2s infinite; }
+.assistente-scrivendo i:nth-child(2) { animation-delay: .2s; }
+.assistente-scrivendo i:nth-child(3) { animation-delay: .4s; }
+@keyframes assistentePunti { 0%, 60%, 100% { opacity: .15; } 30% { opacity: 1; } }
+.dark-mode .assistente-scrivendo { color: #7fe3b1; }
