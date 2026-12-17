@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix90';
+const APP_VERSION = '2026-fix91';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9600,7 +9600,7 @@ function _assistenteDomandaHTML(d) {
 // HTML PURA della conversazione (testabile a secco).
 function _assistenteConversazioneHTML() {
   if (!_assistenteDomande.length) return '<p class="text-muted">Nessuna domanda ancora.</p>';
-  return _assistenteDomande.map(_assistenteDomandaHTML).join('');
+  return _assistenteDomande.slice().reverse().map(_assistenteDomandaHTML).join('');
 }
 
 // HTML PURA della conversazione di UN utente (la tenda del
@@ -9608,7 +9608,7 @@ function _assistenteConversazioneHTML() {
 function _assistenteConversazioneHTMLPer(chi) {
   const mie = _assistenteDomande.filter(d => d.chi === chi);
   if (!mie.length) return '<p class="text-muted">Nessuna domanda ancora.</p>';
-  return mie.map(_assistenteDomandaHTML).join('');
+  return mie.slice().reverse().map(_assistenteDomandaHTML).join('');
 }
 
 // ── LOG ADMIN: domande e ricerche dei dipendenti ───────────────
