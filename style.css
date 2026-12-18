@@ -6311,6 +6311,23 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
 .assistente-tipo-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: #e8f5e9; color: #00695C; margin-left: 4px; }
 .assistente-fonte { font-size: 12px; padding: 0 0 6px; word-break: break-all; }
 .assistente-fonte a { color: #00875a; }
+/* Interruttore vista admin «Le mie / Dei ragazzi»: resta in basso
+   nel pannello Assistente mentre la pagina scorre. */
+.assistente-vista-switch {
+  position: sticky; bottom: 8px; z-index: 5;
+  display: flex; gap: 6px;
+  background: #fff; border: 1px solid #cfe8dd; border-left: 4px solid #00b96b;
+  border-radius: 999px; padding: 5px;
+  box-shadow: 0 2px 10px rgba(0, 60, 40, .12);
+}
+.assistente-vista-switch button {
+  flex: 1; padding: 9px 10px; border-radius: 999px; font-size: 14px; font-weight: 700;
+  cursor: pointer; border: 1px solid #00695C; background: transparent; color: #00695C;
+}
+.assistente-vista-switch button.attivo { background: #00695C; color: #fff; }
+.dark-mode .assistente-vista-switch { background: #12352c; border-color: #1e4d3f; }
+.dark-mode .assistente-vista-switch button { color: #7fe3b1; border-color: #7fe3b1; }
+.dark-mode .assistente-vista-switch button.attivo { background: #00695C; color: #fff; }
 /* ── Tenda assistente ✦: linguetta verde sul bordo
    destro, la chat scorre dentro da destra. Per admin e dipendenti. */
 .assistente-tenda-linguetta {

@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix96';
+const APP_VERSION = '2026-fix97';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9226,20 +9226,22 @@ function apriAssistente() {
     '<label class="assistente-switch"><span>👆 Registra clic e azioni</span><input type="checkbox" id="ass-clic" ' + (s.clic !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
     '<label class="assistente-switch"><span>⚠️ Registra gli errori</span><input type="checkbox" id="ass-errori" ' + (s.errori !== false ? 'checked' : '') + ' onchange="assistenteSalvaImpostazioni()"></label>' +
     '</div>' +
-    '<div class="assistente-box"><h3>💬 Chiedi all\'assistente</h3>' +
+    '<div class="assistente-box" id="assistente-box-chiedi"><h3>💬 Chiedi all\'assistente</h3>' +
     '<div class="assistente-riga">Motore: <strong>' + ASSISTENTE_MOTORE + '</strong>' + (ASSISTENTE_MOTORE === 'SELIM' ? ' — Selim legge le domande al controllo automatico (ogni 15 minuti, 07:00–22:00): le risposte NON sono istantanee, compaiono qui sotto appena pronte.' : ' — Selim risponde dal telefono di casa; se è spento, ripiego sulle risposte base.') + '</div>' +
     '<div class="assistente-domanda-riga"><select id="assistente-tipo" title="Tipo di domanda"><option value="auto">Auto</option><option value="dati_app">📊 Dati app</option><option value="ricerca">🔎 Ricerca</option><option value="tecnica">🔧 Tecnica</option><option value="traduzione">🌐 Traduzione</option></select><input type="text" id="assistente-domanda" placeholder="Es. ci sono errori? chi è online? chi ha registrato oggi?"><button class="btn-primary btn-piccolo" onclick="assistenteChiedi()">Chiedi</button></div>' +
     '<div id="assistente-risposta" class="assistente-risposta"></div>' +
     '<div id="assistente-conversazione"></div></div>' +
-    '<div class="assistente-box"><h3>📋 Domande e ricerche dipendenti</h3>' +
+    '<div class="assistente-box" id="assistente-box-dipendenti" style="display:none"><h3>📋 Domande e ricerche dipendenti</h3>' +
     '<div class="assistente-riga">Solo tu (admin) vedi questa sezione: cosa hanno chiesto i dipendenti dalla tenda ✦, con le risposte date.</div>' +
     '<div class="assistente-domanda-riga"><select id="assistente-log-filtro" onchange="_assistenteRenderLogDipendenti()"><option value="">Tutti i dipendenti</option></select></div>' +
     '<div id="assistente-log-dipendenti"></div></div>' +
-    '<div class="assistente-box"><h3>🕘 Attività recente di tutti</h3><div id="assistente-attivita"><p class="text-muted">⏳ Caricamento eventi...</p></div></div>';
+    '<div class="assistente-box"><h3>🕘 Attività recente di tutti</h3><div id="assistente-attivita"><p class="text-muted">⏳ Caricamento eventi...</p></div></div>' +
+    '<div class="assistente-vista-switch" id="assistente-vista-switch"><button type="button" id="assistente-vista-mie" class="attivo" onclick="assistenteVistaAdmin(\'mie\')">💬 Le mie</button><button type="button" id="assistente-vista-ragazzi" onclick="assistenteVistaAdmin(\'ragazzi\')">👥 Dei ragazzi</button></div>';
   _assistenteRenderSessione();
   _assistenteRenderAttivita();
   _assistenteRenderConversazione();
   _assistenteRenderLogDipendenti();
+  assistenteVistaAdmin(_assistenteVistaAdmin);
   if (!_assistenteUnsubDomande && typeof db !== 'undefined' && db) {
     try {
       _assistenteUnsubDomande = db.collection('domande_assistente').orderBy('quando', 'desc').limit(50)
@@ -9424,6 +9426,12 @@ function _assistenteChiediRegole(q) {
 // (controllo attivo 07:00–22:00); di notte si risponde la mattina.
 let _assistenteDomande = [];
 let _assistenteUnsubDomande = null;
+// Vista del pannello Assistente admin: 'mie' (predefinita, solo la
+// conversazione dell'admin) oppure 'ragazzi' (solo le domande dei
+// dipendenti). Voluta da Adem (18/12/2026): entrando nella sua chat
+// vedeva mescolate anche le domande dei dipendenti e si confondeva
+// a cercare le proprie risposte.
+let _assistenteVistaAdmin = 'mie';
 
 // Contesto dati generico (stesso riassunto usato per Selim).
 function _assistenteContesto() { return _assistenteContestoSelim(); }
@@ -9613,6 +9621,35 @@ function _assistenteConversazioneHTMLPer(chi) {
   return mie.slice().reverse().map(_assistenteDomandaHTML).join('');
 }
 
+// HTML PURA della conversazione dell'ADMIN da solo (vista «Le mie»):
+// solo le domande fatte da lui, mai quelle dei dipendenti. Ordine
+// cronologico come le altre conversazioni (fix91).
+function _assistenteConversazioneMieHTML(chi) {
+  const mie = _assistenteDomande.filter(d => d.chi === chi);
+  if (!mie.length) return '<p class="text-muted">Nessuna tua domanda ancora. Scrivi qui sopra: le risposte compaiono qui, solo le tue.</p>';
+  return mie.slice().reverse().map(_assistenteDomandaHTML).join('');
+}
+
+// Interruttore in basso nel pannello Assistente (solo admin, il
+// pannello non esiste per i dipendenti): «Le mie» mostra la casella
+// Chiedi con SOLO la conversazione dell'admin; «Dei ragazzi» mostra
+// solo la sezione con le domande dei dipendenti. Il cambio è
+// immediato, senza ricaricare la pagina. Per i dipendenti non
+// cambia nulla: la loro tenda mostra già solo le proprie domande.
+function assistenteVistaAdmin(vista) {
+  _assistenteVistaAdmin = (vista === 'ragazzi') ? 'ragazzi' : 'mie';
+  const chiedi = document.getElementById('assistente-box-chiedi');
+  const dip = document.getElementById('assistente-box-dipendenti');
+  if (chiedi) chiedi.style.display = _assistenteVistaAdmin === 'mie' ? '' : 'none';
+  if (dip) dip.style.display = _assistenteVistaAdmin === 'ragazzi' ? '' : 'none';
+  const bMie = document.getElementById('assistente-vista-mie');
+  const bRag = document.getElementById('assistente-vista-ragazzi');
+  if (bMie) bMie.classList.toggle('attivo', _assistenteVistaAdmin === 'mie');
+  if (bRag) bRag.classList.toggle('attivo', _assistenteVistaAdmin === 'ragazzi');
+  _assistenteRenderConversazione();
+  if (_assistenteVistaAdmin === 'ragazzi') _assistenteRenderLogDipendenti();
+}
+
 // ── LOG ADMIN: domande e ricerche dei dipendenti ───────────────
 // Sezione SOLO admin nel pannello Assistente: cosa hanno chiesto
 // i dipendenti (chi, quando, tipo, domanda, risposta). I dipendenti
@@ -9650,7 +9687,16 @@ function _assistenteRenderLogDipendenti() {
 
 function _assistenteRenderConversazione() {
   const box = document.getElementById('assistente-conversazione');
-  if (box) box.innerHTML = _assistenteConversazioneHTML();
+  if (box) {
+    // Nel pannello admin la conversazione mostra SOLO le domande
+    // dell'admin (vista «Le mie»): quelle dei dipendenti stanno
+    // nella loro sezione, richiamabile con l'interruttore
+    // «Dei ragazzi» in basso. Prima erano tutte mescolate qui e
+    // l'admin si confondeva a cercare le proprie risposte.
+    box.innerHTML = (utenteCorrente && utenteCorrente.ruolo === 'admin')
+      ? _assistenteConversazioneMieHTML(utenteCorrente.username)
+      : _assistenteConversazioneHTML();
+  }
   _tendaRenderConversazione();
 }
 
