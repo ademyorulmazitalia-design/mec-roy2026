@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix97';
+const APP_VERSION = '2026-fix98';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9237,6 +9237,15 @@ function apriAssistente() {
     '<div id="assistente-log-dipendenti"></div></div>' +
     '<div class="assistente-box"><h3>🕘 Attività recente di tutti</h3><div id="assistente-attivita"><p class="text-muted">⏳ Caricamento eventi...</p></div></div>' +
     '<div class="assistente-vista-switch" id="assistente-vista-switch"><button type="button" id="assistente-vista-mie" class="attivo" onclick="assistenteVistaAdmin(\'mie\')">💬 Le mie</button><button type="button" id="assistente-vista-ragazzi" onclick="assistenteVistaAdmin(\'ragazzi\')">👥 Dei ragazzi</button></div>';
+  if (ASSISTENTE_CHIUSO) {
+    // Chat chiusa (fix98): al posto di casella di scrittura e
+    // conversazione solo l'avviso di manutenzione; interruttore
+    // viste nascosto (il pannello torna normale a riapertura).
+    const chiediBox = document.getElementById('assistente-box-chiedi');
+    if (chiediBox) chiediBox.innerHTML = '<h3>\u{1F4AC} Chiedi all\'assistente</h3>' + _assistenteAvvisoManutenzioneHTML();
+    const swViste = document.getElementById('assistente-vista-switch');
+    if (swViste) swViste.style.display = 'none';
+  }
   _assistenteRenderSessione();
   _assistenteRenderAttivita();
   _assistenteRenderConversazione();
@@ -9296,6 +9305,16 @@ async function assistenteSalvaImpostazioni() {
 //     Selim (sotto, SELIM_URL), con ripiego sulle risposte base.
 // Il cambio futuro Selim→Selim è questa riga (+ SELIM_URL).
 const ASSISTENTE_MOTORE = 'SELIM';
+
+// ── ASSISTENTE CHIUSO (fix98, ordine di Adem 18/12/2026) ─────
+// Finche Selim non e collegato davvero, la chat e chiusa: tenda e
+// pannello admin mostrano solo l'avviso di manutenzione e NESSUNA
+// domanda puo partire (blocco anche negli handler di invio).
+// Per riaprire quando Selim sara collegato: ASSISTENTE_CHIUSO = false.
+const ASSISTENTE_CHIUSO = true;
+function _assistenteAvvisoManutenzioneHTML() {
+  return '<div class="assistente-manutenzione"><div class="assistente-manutenzione-titolo">\u{1F527} Assistente in manutenzione</div><div class="assistente-manutenzione-testo">Stiamo collegando la nuova intelligenza artificiale. L\'assistente torna presto, pi\u{F9} veloce.</div></div>';
+}
 // Indirizzo HTTPS del ponte di Selim dato da Tailscale Funnel sul
 // nodo 1, es. 'https://note10-di-adem.<tailnet>.ts.net'
 // Vuoto = Selim non ancora collegato: col motore SELIM la casella
@@ -9372,6 +9391,7 @@ async function assistenteChiedi() {
   const inp = document.getElementById('assistente-domanda');
   const out = document.getElementById('assistente-risposta');
   if (!inp || !out) return;
+  if (ASSISTENTE_CHIUSO) { out.innerHTML = _assistenteAvvisoManutenzioneHTML(); return; }
   const domanda = (inp.value || '').trim();
   if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
   if (ASSISTENTE_MOTORE === 'SELIM') {
@@ -9560,6 +9580,7 @@ function _kadiApplicaRisposta(doc, testo, ora, fonte) {
 }
 
 async function _assistenteChiediSelim(domanda, out, opzioni) {
+  if (ASSISTENTE_CHIUSO) { if (out) out.innerHTML = _assistenteAvvisoManutenzioneHTML(); return null; }
   opzioni = opzioni || {};
   const isAdmin = !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
   const chi = (utenteCorrente && utenteCorrente.username) || '';
@@ -9729,6 +9750,7 @@ function assistenteTendaApri() {
 // la prima volta scarica il lettore da internet), poi parte come
 // domanda di traduzione normale.
 function assistenteTendaFoto() {
+  if (ASSISTENTE_CHIUSO) return;
   assistenteTendaTipo('traduzione');
   const f = document.getElementById('assistente-tenda-foto');
   if (f) f.click();
@@ -9791,6 +9813,19 @@ function _tendaAvviaAscolto() {
 function _tendaRenderConversazione() {
   const box = document.getElementById('assistente-tenda-conversazione');
   if (!box || !utenteCorrente) return;
+  if (ASSISTENTE_CHIUSO) {
+    // Chat chiusa (fix98): solo l'avviso di manutenzione; nascoste
+    // le righe tipi/invio, cosi nessun messaggio puo partire.
+    box.innerHTML = _assistenteAvvisoManutenzioneHTML();
+    const tipi = document.getElementById('assistente-tenda-tipi');
+    if (tipi) tipi.style.display = 'none';
+    const rigaInvio = document.querySelector('.assistente-tenda-invio');
+    if (rigaInvio) rigaInvio.style.display = 'none';
+    const outT = document.getElementById('assistente-tenda-risposta');
+    if (outT) outT.innerHTML = '';
+    if (_tendaTimerScrivendo) { clearTimeout(_tendaTimerScrivendo); _tendaTimerScrivendo = null; }
+    return;
+  }
   box.innerHTML = utenteCorrente.ruolo === 'admin'
     ? _assistenteConversazioneHTML()
     : _assistenteConversazioneHTMLPer(utenteCorrente.username);
@@ -9804,6 +9839,7 @@ async function assistenteTendaChiedi() {
   const inp = document.getElementById('assistente-tenda-domanda');
   const out = document.getElementById('assistente-tenda-risposta');
   if (!inp || !out || !utenteCorrente) return;
+  if (ASSISTENTE_CHIUSO) { out.innerHTML = _assistenteAvvisoManutenzioneHTML(); return; }
   const domanda = (inp.value || '').trim();
   if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
   if (ASSISTENTE_MOTORE !== 'SELIM') {

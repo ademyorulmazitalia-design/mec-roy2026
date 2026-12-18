@@ -6325,6 +6325,19 @@ body.dark-mode #tab-modelli3d{background:#0b7a5c!important;color:#fff!important}
   cursor: pointer; border: 1px solid #00695C; background: transparent; color: #00695C;
 }
 .assistente-vista-switch button.attivo { background: #00695C; color: #fff; }
+/* ── Avviso assistente in manutenzione (fix98) ── */
+.assistente-manutenzione {
+  background: #e8f8f0;
+  border: 1px solid #00b96b;
+  border-radius: 10px;
+  padding: 16px 14px;
+  text-align: center;
+}
+.assistente-manutenzione-titolo { font-size: 16px; font-weight: 700; color: #00695C; margin-bottom: 6px; }
+.assistente-manutenzione-testo { font-size: 13px; color: #33695c; line-height: 1.45; }
+.dark-mode .assistente-manutenzione { background: #12352c; border-color: #1e4d3f; }
+.dark-mode .assistente-manutenzione-titolo { color: #7fe3b1; }
+.dark-mode .assistente-manutenzione-testo { color: #b9e8d2; }
 .dark-mode .assistente-vista-switch { background: #12352c; border-color: #1e4d3f; }
 .dark-mode .assistente-vista-switch button { color: #7fe3b1; border-color: #7fe3b1; }
 .dark-mode .assistente-vista-switch button.attivo { background: #00695C; color: #fff; }
