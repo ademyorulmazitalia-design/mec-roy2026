@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix99';
+const APP_VERSION = '2026-fix100';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9345,6 +9345,18 @@ const SELIM_PW_KEY = 'mecroy_selim_pw';
 // inoltra in streaming, la pagina legge lo stream, e questo
 // timeout e solo una rete di sicurezza molto lunga.
 const SELIM_CHAT_TIMEOUT_MS = 300000;
+// ── fix100: CURA RIPROVA anche in app ─────────────────────
+// Ogni invio porta un id_richiesta: il ponte completa la
+// risposta sul telefono anche se la connessione dell'app si
+// strappa, e la conserva. Se lo streaming cade, l'app NON
+// rigenera da capo: chiede GET /risultato?id=<id> finche la
+// risposta e pronta (o il ponte dice errore).
+const SELIM_SOSPESO_KEY = 'mecroy_selim_in_sospeso';
+const SELIM_RECUPERO_POLL_MS = 6000;
+const SELIM_RECUPERO_MAX_MS = 10 * 60 * 1000;
+const SELIM_STA_LAVORANDO = '⏳ Selim sta ancora lavorando…';
+const SELIM_ERRORE_TXT = '\u26A0\uFE0F Selim non risponde in questo momento (telefono spento o non raggiungibile). Controlla e riprova.';
+const SELIM_PW_ERRATA_TXT = '\u26A0\uFE0F La password di Selim non è stata accettata. Inseriscila di nuovo qui sopra.';
 
 // Riassunto compatto dei dati già caricati in app, da passare a
 // Selim come contesto: così risponde sui dati veri (ore di oggi,
@@ -9422,6 +9434,8 @@ let _selimChatAdmin = [];
 let _selimInAttesa = false;
 let _selimUltimaDomanda = '';
 let _selimUltimoRender = 0;
+let _selimInSospeso = null;
+let _selimPollAttivo = false;
 
 function _selimIsAdmin() {
   return !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
@@ -9434,6 +9448,83 @@ function _selimSalvaPassword(pw) {
 }
 function _selimCancellaPassword() {
   try { localStorage.removeItem(SELIM_PW_KEY); } catch (e) {}
+}
+function _selimAuth() {
+  return 'Basic ' + btoa(unescape(encodeURIComponent(SELIM_UTENTE + ':' + _selimPassword())));
+}
+
+function _selimUuid() {
+  if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
+// fix100: richiesta in sospeso (id + domanda), in memoria e in
+// sessionStorage: sopravvive a un refresh e al rientro nella
+// sezione Assistente si riprende il recupero della risposta.
+function _selimSospesoSalva(id, domanda) {
+  _selimInSospeso = { id: id, domanda: domanda };
+  try { sessionStorage.setItem(SELIM_SOSPESO_KEY, JSON.stringify(_selimInSospeso)); } catch (e) {}
+}
+function _selimSospesoLeggi() {
+  if (_selimInSospeso && _selimInSospeso.id) return _selimInSospeso;
+  try {
+    const s = sessionStorage.getItem(SELIM_SOSPESO_KEY);
+    if (s) { const o = JSON.parse(s); if (o && o.id) { _selimInSospeso = o; return o; } }
+  } catch (e) {}
+  return null;
+}
+function _selimSospesoPulisci(id) {
+  if (id && _selimInSospeso && _selimInSospeso.id !== id) return;
+  _selimInSospeso = null;
+  try { sessionStorage.removeItem(SELIM_SOSPESO_KEY); } catch (e) {}
+}
+
+// Stato della risposta lato ponte per un id_richiesta:
+// { stato: 'in_corso' | 'pronta' | 'errore' | 'sconosciuto',
+// testo }. 'sconosciuto' (o un 404, qui mappato 'non_trovato')
+// vuol dire che il ponte non ha quella risposta: si rigenera.
+async function _selimChiediRisultato(id) {
+  const res = await fetch(SELIM_URL.replace(/\/+$/, '') + '/risultato?id=' + encodeURIComponent(id), {
+    method: 'GET',
+    headers: { 'Authorization': _selimAuth() }
+  });
+  if (res.status === 401) { const e = new Error('401'); e.selim401 = true; throw e; }
+  if (res.status === 404) return { stato: 'non_trovato' };
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return await res.json();
+}
+
+// Aspetta che la risposta sia pronta lato ponte, aggiornando la
+// bolla in chat. Ritorna 'pronta' | 'errore' | 'timeout' | '401'
+// | 'occupato'. Se il ponte non conferma mai 'in_corso' e resta
+// irraggiungibile, si arrende presto (telefono spento); se la
+// generazione e confermata in corso, aspetta fino al tetto.
+async function _selimAttendiRisultato(id, msg) {
+  if (_selimPollAttivo) return 'occupato';
+  _selimPollAttivo = true;
+  try {
+    const inizio = Date.now();
+    let vistoInCorso = false;
+    let fallimenti = 0;
+    for (;;) {
+      let r = null;
+      try { r = await _selimChiediRisultato(id); fallimenti = 0; }
+      catch (e) { if (e && e.selim401) return '401'; r = null; fallimenti++; }
+      if (r && r.stato === 'pronta') {
+        if (r.testo) { msg.testo = String(r.testo); msg.errore = false; return 'pronta'; }
+        return 'errore';
+      }
+      if (r && r.stato === 'in_corso') vistoInCorso = true;
+      else if (r) return 'errore'; // 'errore' | 'sconosciuto' | altro: niente da aspettare
+      if (!vistoInCorso && fallimenti >= 3) return 'errore';
+      if (!msg.testo) msg.testo = SELIM_STA_LAVORANDO;
+      _assistenteRenderConversazione();
+      if (Date.now() - inizio >= SELIM_RECUPERO_MAX_MS) return 'timeout';
+      await new Promise(res => setTimeout(res, SELIM_RECUPERO_POLL_MS));
+    }
+  } finally {
+    _selimPollAttivo = false;
+  }
 }
 
 function _selimFormPasswordHTML(idInput) {
@@ -9487,8 +9578,92 @@ function _selimBloccoHTML(idInput) {
   return '<div class="assistente-riga selim-pw-stato">\u{1F511} Selim collegato in diretta. <a href="#" onclick="selimRimuoviPassword();return false;">Rimuovi la password da questo telefono</a></div>' + _selimConversazioneHTML();
 }
 
-function selimRiprova() {
-  if (_selimUltimaDomanda && !_selimInAttesa) _selimInviaDiretto(_selimUltimaDomanda, true);
+// fix100: recupero guidato (da Riprova o dal rientro nella
+// sezione): ritrova la bolla della richiesta in sospeso — o la
+// ricrea, es. dopo una riapertura dell'app — e la riempie col
+// risultato conservato dal ponte.
+async function _selimRecuperaInBolla(id, domanda) {
+  let msg = null;
+  for (let i = _selimChatAdmin.length - 1; i >= 0; i--) {
+    if (_selimChatAdmin[i].idRichiesta === id) { msg = _selimChatAdmin[i]; break; }
+  }
+  if (!msg) {
+    _selimChatAdmin.push({ chi: 'io', testo: domanda });
+    msg = { chi: 'selim', testo: '', errore: false, idRichiesta: id };
+    _selimChatAdmin.push(msg);
+  }
+  msg.errore = false;
+  if (msg.testo === SELIM_ERRORE_TXT || msg.testo === SELIM_STA_LAVORANDO) msg.testo = '';
+  _selimUltimaDomanda = domanda;
+  _selimInAttesa = true;
+  _assistenteRenderConversazione();
+  const esito = await _selimAttendiRisultato(id, msg);
+  if (esito === 'pronta') {
+    _selimSospesoPulisci(id);
+  } else if (esito === '401') {
+    _selimCancellaPassword();
+    _selimSospesoPulisci(id);
+    msg.testo = SELIM_PW_ERRATA_TXT;
+  } else {
+    if (esito === 'errore') _selimSospesoPulisci(id);
+    if (!msg.testo || msg.testo === SELIM_STA_LAVORANDO) msg.testo = SELIM_ERRORE_TXT;
+    msg.errore = true;
+  }
+  _selimInAttesa = false;
+  _assistenteRenderConversazione();
+}
+
+// Al rientro nella sezione Assistente (o alla riapertura
+// dell'app) con una richiesta in sospeso, il recupero riprende
+// da solo: chiamato dai render della conversazione admin.
+function _selimRiprendiSospeso() {
+  if (!_selimIsAdmin() || !_selimPassword()) return;
+  if (_selimInAttesa || _selimPollAttivo) return;
+  const sosp = _selimSospesoLeggi();
+  if (!sosp || !sosp.id) return;
+  for (let i = 0; i < _selimChatAdmin.length; i++) {
+    const m = _selimChatAdmin[i];
+    if (m.idRichiesta === sosp.id && m.testo && m.testo !== SELIM_STA_LAVORANDO && !m.errore) { _selimSospesoPulisci(sosp.id); return; }
+  }
+  _selimRecuperaInBolla(sosp.id, sosp.domanda);
+}
+
+async function selimRiprova() {
+  if (_selimInAttesa) return;
+  // fix100: prima si chiede al ponte se la risposta e gia pronta
+  // o ancora in arrivo; rigenerare da capo e l'ultima strada.
+  const sosp = _selimSospesoLeggi();
+  if (sosp && sosp.id && _selimPassword()) {
+    let r = null;
+    try { r = await _selimChiediRisultato(sosp.id); }
+    catch (e) {
+      if (e && e.selim401) { _selimCancellaPassword(); _selimSospesoPulisci(sosp.id); _assistenteRenderConversazione(); return; }
+      r = null;
+    }
+    if (r && r.stato === 'pronta' && r.testo) {
+      let msg = null;
+      for (let i = _selimChatAdmin.length - 1; i >= 0; i--) {
+        if (_selimChatAdmin[i].idRichiesta === sosp.id) { msg = _selimChatAdmin[i]; break; }
+      }
+      if (!msg) {
+        _selimChatAdmin.push({ chi: 'io', testo: sosp.domanda });
+        msg = { chi: 'selim', testo: '', errore: false, idRichiesta: sosp.id };
+        _selimChatAdmin.push(msg);
+      }
+      msg.testo = String(r.testo);
+      msg.errore = false;
+      _selimUltimaDomanda = sosp.domanda;
+      _selimSospesoPulisci(sosp.id);
+      _assistenteRenderConversazione();
+      return;
+    }
+    if (r && r.stato === 'in_corso') { await _selimRecuperaInBolla(sosp.id, sosp.domanda); return; }
+    // 'errore' / 'non_trovato' / ponte irraggiungibile senza una
+    // risposta conservata: si rigenera da capo qui sotto.
+    _selimSospesoPulisci(sosp.id);
+    if (sosp.domanda) _selimUltimaDomanda = sosp.domanda;
+  }
+  if (_selimUltimaDomanda) _selimInviaDiretto(_selimUltimaDomanda, true);
 }
 
 function _selimRenderOra() {
@@ -9511,8 +9686,10 @@ async function _selimInviaDiretto(domanda, isRetry) {
     _selimChatAdmin.push({ chi: 'io', testo: domanda });
   }
   _selimUltimaDomanda = domanda;
-  const msg = { chi: 'selim', testo: '', errore: false };
+  const idRichiesta = _selimUuid();
+  const msg = { chi: 'selim', testo: '', errore: false, idRichiesta: idRichiesta };
   _selimChatAdmin.push(msg);
+  _selimSospesoSalva(idRichiesta, domanda);
   _selimInAttesa = true;
   _assistenteRenderConversazione();
   // Cronologia breve come contesto (ultimi scambi, senza il
@@ -9529,12 +9706,13 @@ async function _selimInviaDiretto(domanda, isRetry) {
       signal: ctrl.signal,
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Basic ' + btoa(unescape(encodeURIComponent(SELIM_UTENTE + ':' + pw)))
+        'Authorization': _selimAuth()
       },
-      body: JSON.stringify({ model: 'selim', messages: messages, max_tokens: 500, temperature: 0.2, stream: true })
+      body: JSON.stringify({ model: 'selim', id_richiesta: idRichiesta, messages: messages, max_tokens: 500, temperature: 0.2, stream: true })
     });
     if (res.status === 401) {
       _selimCancellaPassword();
+      _selimSospesoPulisci(idRichiesta);
       msg.testo = '\u26A0\uFE0F La password di Selim non è stata accettata. Inseriscila di nuovo qui sopra.';
       return;
     }
@@ -9569,9 +9747,24 @@ async function _selimInviaDiretto(domanda, isRetry) {
       msg.testo = String(txt);
     }
     if (!msg.testo) throw new Error('risposta vuota');
+    _selimSospesoPulisci(idRichiesta);
   } catch (e) {
-    msg.testo = '\u26A0\uFE0F Selim non risponde in questo momento (telefono spento o non raggiungibile). Controlla e riprova.';
-    msg.errore = true;
+    // fix100: connessione caduta a meta: la risposta NON e
+    // persa, il ponte la sta completando sul telefono. Prima
+    // di dare errore si prova a recuperarla con /risultato.
+    const esito = await _selimAttendiRisultato(idRichiesta, msg);
+    if (esito === 'pronta') {
+      _selimSospesoPulisci(idRichiesta);
+    } else if (esito === '401') {
+      _selimCancellaPassword();
+      _selimSospesoPulisci(idRichiesta);
+      msg.testo = SELIM_PW_ERRATA_TXT;
+    } else {
+      if (esito === 'errore') _selimSospesoPulisci(idRichiesta);
+      // 'timeout': resta in sospeso, Riprova la recupera.
+      if (!msg.testo || msg.testo === SELIM_STA_LAVORANDO) msg.testo = SELIM_ERRORE_TXT;
+      msg.errore = true;
+    }
   } finally {
     clearTimeout(timer);
     _selimInAttesa = false;
@@ -9920,6 +10113,7 @@ function _assistenteRenderConversazione() {
     // diretta con Selim (form password se manca, poi le bolle).
     box.innerHTML = _selimBloccoHTML('selim-pw-pannello');
     _tendaRenderConversazione();
+    _selimRiprendiSospeso();
     return;
   }
   if (box) {
@@ -10039,6 +10233,7 @@ function _tendaRenderConversazione() {
       const rigaInvioA = document.querySelector('.assistente-tenda-invio');
       if (rigaInvioA) rigaInvioA.style.display = _selimPassword() ? '' : 'none';
       box.scrollTop = box.scrollHeight;
+      _selimRiprendiSospeso();
       return;
     }
     // Chat chiusa (fix98): solo l'avviso di manutenzione; nascoste

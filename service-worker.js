@@ -3,7 +3,7 @@
 // Solo cache. Le notifiche sono gestite da firebase-messaging-sw.js
 // ============================================
 
-const CACHE_NAME = 'mecroy-cache-v99-fix99';
+const CACHE_NAME = 'mecroy-cache-v100-fix100';
 
 // Librerie CDN versionate (SDK Firebase, Font Awesome): senza di
 // loro script.js non trova "firebase" e l'app non parte nemmeno
@@ -26,8 +26,8 @@ function isCDNStatico(url) {
 const FILES_TO_CACHE = [
   './',
   './index.html',
-  './style.css?v=2026-fix99',
-  './script.js?v=2026-fix99',
+  './style.css?v=2026-fix100',
+  './script.js?v=2026-fix100',
   './lingue.js?v=2026-fix79',
   './manifest.json',
   './images/logo-glossy.svg',
