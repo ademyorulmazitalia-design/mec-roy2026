@@ -7380,7 +7380,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix98';
+const APP_VERSION = '2026-fix99';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -9238,11 +9238,18 @@ function apriAssistente() {
     '<div class="assistente-box"><h3>🕘 Attività recente di tutti</h3><div id="assistente-attivita"><p class="text-muted">⏳ Caricamento eventi...</p></div></div>' +
     '<div class="assistente-vista-switch" id="assistente-vista-switch"><button type="button" id="assistente-vista-mie" class="attivo" onclick="assistenteVistaAdmin(\'mie\')">💬 Le mie</button><button type="button" id="assistente-vista-ragazzi" onclick="assistenteVistaAdmin(\'ragazzi\')">👥 Dei ragazzi</button></div>';
   if (ASSISTENTE_CHIUSO) {
-    // Chat chiusa (fix98): al posto di casella di scrittura e
-    // conversazione solo l'avviso di manutenzione; interruttore
-    // viste nascosto (il pannello torna normale a riapertura).
+    // Chat chiusa (fix98) per i dipendenti. fix99: questo
+    // pannello e solo admin, e qui l'admin trova la chat diretta
+    // con Selim vero (form password la prima volta, poi la
+    // conversazione nel div assistente-conversazione).
+    // L'interruttore viste resta nascosto come in fix98; la
+    // sezione domande dipendenti resta intatta sotto.
     const chiediBox = document.getElementById('assistente-box-chiedi');
-    if (chiediBox) chiediBox.innerHTML = '<h3>\u{1F4AC} Chiedi all\'assistente</h3>' + _assistenteAvvisoManutenzioneHTML();
+    if (chiediBox) chiediBox.innerHTML = '<h3>\u{1F4AC} Chiedi all\'assistente</h3>' +
+      '<div class="assistente-riga">Motore: <strong>SELIM</strong> — collegato in diretta: risponde Selim vero dal suo telefono, subito. Questa chat è solo tua (admin) e <strong>non</strong> viene salvata nel registro domande.</div>' +
+      '<div class="assistente-domanda-riga"><input type="text" id="assistente-domanda" placeholder="Scrivi a Selim…"><button class="btn-primary btn-piccolo" onclick="assistenteChiedi()">Chiedi</button></div>' +
+      '<div id="assistente-risposta" class="assistente-risposta"></div>' +
+      '<div id="assistente-conversazione"></div>';
     const swViste = document.getElementById('assistente-vista-switch');
     if (swViste) swViste.style.display = 'none';
   }
@@ -9311,6 +9318,10 @@ const ASSISTENTE_MOTORE = 'SELIM';
 // pannello admin mostrano solo l'avviso di manutenzione e NESSUNA
 // domanda puo partire (blocco anche negli handler di invio).
 // Per riaprire quando Selim sara collegato: ASSISTENTE_CHIUSO = false.
+// fix99 (19/12/2026): Selim e collegato davvero, ma SOLO per
+// l'admin, in diretta (blocco SELIM DIRETTO piu sotto). Questa
+// costante resta true e continua a valere per tutti i NON admin:
+// per i dipendenti la chat resta chiusa in manutenzione (fix98).
 const ASSISTENTE_CHIUSO = true;
 function _assistenteAvvisoManutenzioneHTML() {
   return '<div class="assistente-manutenzione"><div class="assistente-manutenzione-titolo">\u{1F527} Assistente in manutenzione</div><div class="assistente-manutenzione-testo">Stiamo collegando la nuova intelligenza artificiale. L\'assistente torna presto, pi\u{F9} veloce.</div></div>';
@@ -9319,8 +9330,21 @@ function _assistenteAvvisoManutenzioneHTML() {
 // nodo 1, es. 'https://note10-di-adem.<tailnet>.ts.net'
 // Vuoto = Selim non ancora collegato: col motore SELIM la casella
 // «Chiedi» risponde con le regole base di sempre, senza errori.
-const SELIM_URL = '';
+// fix99: link pubblico stabile del ponte di Selim (nodo 1),
+// verificato da fuori piu volte (401 senza password, 200 con).
+const SELIM_URL = 'https://75flhsx2r2bqqsxbs3lmmmzflu.srv.us';
 const SELIM_TIMEOUT_MS = 8000;
+// ── SELIM DIRETTO SOLO ADMIN (fix99, ordine di Adem 19/12/2026) ──
+// Il link e protetto da Basic Auth (utente qui sotto). La PASSWORD
+// non sta nel codice (repo pubblico): l'app la chiede all'admin
+// una volta e la salva SOLO in localStorage di quel dispositivo
+// (chiave SELIM_PW_KEY), header Authorization costruito al volo.
+const SELIM_UTENTE = 'adem';
+const SELIM_PW_KEY = 'mecroy_selim_pw';
+// Selim genera sul telefono e puo metterci minuti: il proxy
+// inoltra in streaming, la pagina legge lo stream, e questo
+// timeout e solo una rete di sicurezza molto lunga.
+const SELIM_CHAT_TIMEOUT_MS = 300000;
 
 // Riassunto compatto dei dati già caricati in app, da passare a
 // Selim come contesto: così risponde sui dati veri (ore di oggi,
@@ -9387,11 +9411,194 @@ async function _assistenteChiediSelim(domanda, contesto) {
   }
 }
 
+
+// ── SELIM DIRETTO SOLO ADMIN (fix99) ─────────────────────────
+// Chat in tempo reale col ponte di Selim, SOLO per l'admin.
+// Niente Firestore: la conversazione vive solo in memoria della
+// pagina (canale privato di Adem) e NON viene scritta in
+// domande_assistente. I dipendenti non arrivano mai qui: per
+// loro valgono i blocchi ASSISTENTE_CHIUSO nelle superfici.
+let _selimChatAdmin = [];
+let _selimInAttesa = false;
+let _selimUltimaDomanda = '';
+let _selimUltimoRender = 0;
+
+function _selimIsAdmin() {
+  return !!(utenteCorrente && utenteCorrente.ruolo === 'admin');
+}
+function _selimPassword() {
+  try { return localStorage.getItem(SELIM_PW_KEY) || ''; } catch (e) { return ''; }
+}
+function _selimSalvaPassword(pw) {
+  try { localStorage.setItem(SELIM_PW_KEY, pw); } catch (e) {}
+}
+function _selimCancellaPassword() {
+  try { localStorage.removeItem(SELIM_PW_KEY); } catch (e) {}
+}
+
+function _selimFormPasswordHTML(idInput) {
+  return '<div class="selim-pw-box">' +
+    '<div class="assistente-riga">\u{1F510} Per parlare con <strong>Selim</strong> inserisci la sua password (utente: <strong>adem</strong>). Resta salvata <strong>solo su questo telefono</strong>, mai nel codice dell\'app.</div>' +
+    '<div class="assistente-domanda-riga"><input type="password" id="' + idInput + '" placeholder="Password di Selim" autocomplete="off">' +
+    '<button class="btn-primary btn-piccolo" onclick="selimSalvaPasswordDa(\'' + idInput + '\')">Salva</button></div></div>';
+}
+
+function selimSalvaPasswordDa(idInput) {
+  const inp = document.getElementById(idInput);
+  const pw = inp ? String(inp.value || '').trim() : '';
+  if (!pw) { mostraAvviso('Scrivi prima la password di Selim'); return; }
+  _selimSalvaPassword(pw);
+  mostraAvviso('\u2705 Password di Selim salvata su questo telefono');
+  _assistenteRenderConversazione();
+}
+
+function selimRimuoviPassword() {
+  _selimCancellaPassword();
+  mostraAvviso('Password di Selim rimossa da questo telefono');
+  _assistenteRenderConversazione();
+}
+
+// Conversazione admin-Selim: bolle come le altre chat dell'app.
+function _selimConversazioneHTML() {
+  if (!_selimChatAdmin.length && !_selimInAttesa) {
+    return '<p class="text-muted">Scrivi una domanda qui sopra: risponde Selim, quello vero, dal suo telefono di casa.</p>';
+  }
+  let h = _selimChatAdmin.map(m => {
+    if (m.chi === 'io') return '<div class="chat-riga io"><div class="bolla bolla-io">' + _assistenteEsc(m.testo) + '</div></div>';
+    let b = '<div class="chat-riga selim"><div class="bolla bolla-selim">' + _assistenteEsc(m.testo).replace(/\n/g, '<br>');
+    if (m.errore) b += '<br><button class="btn-primary btn-piccolo" onclick="selimRiprova()">Riprova</button>';
+    return b + '</div></div>';
+  }).join('');
+  if (_selimInAttesa) {
+    const ultimo = _selimChatAdmin[_selimChatAdmin.length - 1];
+    if (!ultimo || ultimo.chi !== 'selim' || !ultimo.testo) {
+      h += '<div class="chat-riga selim"><div class="bolla bolla-selim assistente-scrivendo">Selim sta scrivendo<i>.</i><i>.</i><i>.</i></div></div>';
+    }
+  }
+  return h;
+}
+
+// Blocco completo per pannello e tenda: form password se manca,
+// altrimenti stato del collegamento + conversazione.
+function _selimBloccoHTML(idInput) {
+  if (!_selimPassword()) {
+    return _selimFormPasswordHTML(idInput) + (_selimChatAdmin.length ? _selimConversazioneHTML() : '');
+  }
+  return '<div class="assistente-riga selim-pw-stato">\u{1F511} Selim collegato in diretta. <a href="#" onclick="selimRimuoviPassword();return false;">Rimuovi la password da questo telefono</a></div>' + _selimConversazioneHTML();
+}
+
+function selimRiprova() {
+  if (_selimUltimaDomanda && !_selimInAttesa) _selimInviaDiretto(_selimUltimaDomanda, true);
+}
+
+function _selimRenderOra() {
+  const ora = Date.now();
+  if (ora - _selimUltimoRender < 300) return;
+  _selimUltimoRender = ora;
+  _assistenteRenderConversazione();
+}
+
+// Invio diretto al ponte di Selim con lettura in streaming: il
+// proxy inoltra i pezzi appena arrivano, la risposta si scrive
+// in diretta e le attese lunghe non cadono.
+async function _selimInviaDiretto(domanda, isRetry) {
+  const pw = _selimPassword();
+  if (!pw) { _assistenteRenderConversazione(); return; }
+  if (isRetry) {
+    const ultimo = _selimChatAdmin[_selimChatAdmin.length - 1];
+    if (ultimo && ultimo.chi === 'selim') _selimChatAdmin.pop();
+  } else {
+    _selimChatAdmin.push({ chi: 'io', testo: domanda });
+  }
+  _selimUltimaDomanda = domanda;
+  const msg = { chi: 'selim', testo: '', errore: false };
+  _selimChatAdmin.push(msg);
+  _selimInAttesa = true;
+  _assistenteRenderConversazione();
+  // Cronologia breve come contesto (ultimi scambi, senza il
+  // messaggio vuoto appena creato).
+  const storia = _selimChatAdmin.slice(0, -1).filter(m => m.testo).slice(-10).map(m => ({
+    role: m.chi === 'io' ? 'user' : 'assistant', content: m.testo
+  }));
+  const messages = [{ role: 'system', content: 'Sei Selim, l\'assistente interno dell\'app MEC-ROY (azienda di cablaggio impianti industriali). Rispondi in italiano semplice e breve, SOLO con i dati qui sotto: se una cosa non c\'è nei dati, dillo e non inventare.\n\nDATI APP:\n' + _assistenteContestoSelim() }].concat(storia);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SELIM_CHAT_TIMEOUT_MS);
+  try {
+    const res = await fetch(SELIM_URL.replace(/\/+$/, '') + '/v1/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Basic ' + btoa(unescape(encodeURIComponent(SELIM_UTENTE + ':' + pw)))
+      },
+      body: JSON.stringify({ model: 'selim', messages: messages, max_tokens: 500, temperature: 0.2, stream: true })
+    });
+    if (res.status === 401) {
+      _selimCancellaPassword();
+      msg.testo = '\u26A0\uFE0F La password di Selim non è stata accettata. Inseriscila di nuovo qui sopra.';
+      return;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const ct = (res.headers.get('content-type') || '');
+    if (ct.indexOf('text/event-stream') >= 0 && res.body && res.body.getReader) {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const pezzo = await reader.read();
+        if (pezzo.done) break;
+        buf += dec.decode(pezzo.value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const riga = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (riga.indexOf('data:') !== 0) continue;
+          const dato = riga.slice(5).trim();
+          if (dato === '[DONE]') continue;
+          try {
+            const j = JSON.parse(dato);
+            const delta = j && j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+            if (delta) { msg.testo += delta; _selimRenderOra(); }
+          } catch (e) { /* riga parziale: si prosegue col prossimo pezzo */ }
+        }
+      }
+    } else {
+      const j = await res.json();
+      const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (!txt) throw new Error('risposta vuota');
+      msg.testo = String(txt);
+    }
+    if (!msg.testo) throw new Error('risposta vuota');
+  } catch (e) {
+    msg.testo = '\u26A0\uFE0F Selim non risponde in questo momento (telefono spento o non raggiungibile). Controlla e riprova.';
+    msg.errore = true;
+  } finally {
+    clearTimeout(timer);
+    _selimInAttesa = false;
+    _assistenteRenderConversazione();
+  }
+}
+
 async function assistenteChiedi() {
   const inp = document.getElementById('assistente-domanda');
   const out = document.getElementById('assistente-risposta');
   if (!inp || !out) return;
-  if (ASSISTENTE_CHIUSO) { out.innerHTML = _assistenteAvvisoManutenzioneHTML(); return; }
+  if (ASSISTENTE_CHIUSO) {
+    // fix99: chiuso solo per i dipendenti. L'admin parla in
+    // diretta con Selim vero (niente Firestore: blocco SELIM
+    // DIRETTO qui sopra).
+    if (_selimIsAdmin()) {
+      const domanda = (inp.value || '').trim();
+      if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
+      if (!_selimPassword()) { out.innerHTML = '\u{1F510} Inserisci prima la password di Selim qui sotto.'; _assistenteRenderConversazione(); return; }
+      inp.value = '';
+      out.innerHTML = '';
+      await _selimInviaDiretto(domanda, false);
+    } else {
+      out.innerHTML = _assistenteAvvisoManutenzioneHTML();
+    }
+    return;
+  }
   const domanda = (inp.value || '').trim();
   if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
   if (ASSISTENTE_MOTORE === 'SELIM') {
@@ -9708,6 +9915,13 @@ function _assistenteRenderLogDipendenti() {
 
 function _assistenteRenderConversazione() {
   const box = document.getElementById('assistente-conversazione');
+  if (box && ASSISTENTE_CHIUSO && _selimIsAdmin()) {
+    // fix99: per l'admin la conversazione del pannello e la chat
+    // diretta con Selim (form password se manca, poi le bolle).
+    box.innerHTML = _selimBloccoHTML('selim-pw-pannello');
+    _tendaRenderConversazione();
+    return;
+  }
   if (box) {
     // Nel pannello admin la conversazione mostra SOLO le domande
     // dell'admin (vista «Le mie»): quelle dei dipendenti stanno
@@ -9814,6 +10028,19 @@ function _tendaRenderConversazione() {
   const box = document.getElementById('assistente-tenda-conversazione');
   if (!box || !utenteCorrente) return;
   if (ASSISTENTE_CHIUSO) {
+    if (_selimIsAdmin()) {
+      // fix99: l'admin dalla tenda parla con Selim vero in
+      // diretta (stessa chat del pannello). I tipi non servono e
+      // restano nascosti; senza password si vede solo il form e
+      // la riga di invio resta nascosta.
+      box.innerHTML = _selimBloccoHTML('selim-pw-tenda');
+      const tipiA = document.getElementById('assistente-tenda-tipi');
+      if (tipiA) tipiA.style.display = 'none';
+      const rigaInvioA = document.querySelector('.assistente-tenda-invio');
+      if (rigaInvioA) rigaInvioA.style.display = _selimPassword() ? '' : 'none';
+      box.scrollTop = box.scrollHeight;
+      return;
+    }
     // Chat chiusa (fix98): solo l'avviso di manutenzione; nascoste
     // le righe tipi/invio, cosi nessun messaggio puo partire.
     box.innerHTML = _assistenteAvvisoManutenzioneHTML();
@@ -9839,7 +10066,19 @@ async function assistenteTendaChiedi() {
   const inp = document.getElementById('assistente-tenda-domanda');
   const out = document.getElementById('assistente-tenda-risposta');
   if (!inp || !out || !utenteCorrente) return;
-  if (ASSISTENTE_CHIUSO) { out.innerHTML = _assistenteAvvisoManutenzioneHTML(); return; }
+  if (ASSISTENTE_CHIUSO) {
+    // fix99: per l'admin la tenda scrive a Selim vero in diretta.
+    if (_selimIsAdmin()) {
+      const domanda = (inp.value || '').trim();
+      if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
+      if (!_selimPassword()) { out.innerHTML = '\u{1F510} Inserisci prima la password di Selim nella chat qui sopra.'; return; }
+      inp.value = '';
+      out.innerHTML = '';
+      await _selimInviaDiretto(domanda, false);
+      return;
+    }
+    out.innerHTML = _assistenteAvvisoManutenzioneHTML(); return;
+  }
   const domanda = (inp.value || '').trim();
   if (!domanda) { out.innerHTML = 'Scrivi prima una domanda.'; return; }
   if (ASSISTENTE_MOTORE !== 'SELIM') {
