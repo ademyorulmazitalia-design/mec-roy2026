@@ -3722,6 +3722,52 @@ async function esportaPDF() {
     if (td.style.border.includes('dashed')) td.style.border = '1px solid #999';
     if (td.style.backgroundColor === 'rgb(255, 243, 205)') td.style.background = '#E8F5E9';
   });
+  // Riga vuota per appunti a mano sotto ogni dipendente (solo nell'export):
+  // stesse colonne della riga sopra, tutte le celle vuote, altezza comoda per scriverci.
+  if (tabella) {
+    tabella.querySelectorAll('tbody tr').forEach(tr => {
+      const numCelle = tr.querySelectorAll('td').length;
+      if (!numCelle) return;
+      const rigaVuota = document.createElement('tr');
+      rigaVuota.className = 'riga-vuota-note';
+      for (let i = 0; i < numCelle; i++) {
+        const tdVuota = document.createElement('td');
+        tdVuota.style.cssText = 'height:34px;border:1px solid #ddd;background:white;';
+        rigaVuota.appendChild(tdVuota);
+      }
+      tr.after(rigaVuota);
+    });
+  }
+  // Caselle tutte uguali (solo export): ogni colonna giorno ha la stessa
+  // larghezza esplicita — prima, nel render, lo spazio in piu' finiva
+  // sull'ultima colonna (es. il giorno 31 veniva molto piu' largo delle
+  // altre) — e tutte le righe hanno la stessa altezza (intestazione,
+  // righe dipendenti e righe vuote per le note).
+  if (tabella) {
+    const numGiorni = tabella.querySelectorAll('thead tr:first-child th').length - 1;
+    if (numGiorni > 0) {
+      const larghezzaNome = 150;
+      const larghezzaGiorno = ((1600 - larghezzaNome) / numGiorni).toFixed(2);
+      const colgroup = document.createElement('colgroup');
+      let colHTML = `<col style="width:${larghezzaNome}px">`;
+      for (let i = 0; i < numGiorni; i++) colHTML += `<col style="width:${larghezzaGiorno}px">`;
+      colgroup.innerHTML = colHTML;
+      tabella.insertBefore(colgroup, tabella.firstChild);
+      const impostaCella = (cella, indiceColonna) => {
+        cella.style.width = (indiceColonna === 0 ? larghezzaNome : larghezzaGiorno) + 'px';
+        cella.style.padding = indiceColonna === 0 ? '3px 5px' : '3px 2px';
+        if (!cella.hasAttribute('rowspan')) cella.style.height = '34px';
+      };
+      tabella.querySelectorAll('thead tr').forEach((tr, riga) => {
+        // Riga 0: prima cella = nome (rowspan 2); riga 1: solo giorni,
+        // quindi l'indice colonna parte da 1.
+        tr.querySelectorAll('th').forEach((cella, idx) => impostaCella(cella, riga === 0 ? idx : idx + 1));
+      });
+      tabella.querySelectorAll('tbody tr').forEach(tr => {
+        tr.querySelectorAll('td').forEach((cella, idx) => impostaCella(cella, idx));
+      });
+    }
+  }
   const h4Titolo = clone.querySelector('h4');
   if (h4Titolo && /^\s*\w+\s+\d{4}\s*$/.test(h4Titolo.textContent)) h4Titolo.remove();
   const legendaEsistente = clone.querySelector('.legenda-calendario-compatta');
@@ -3741,7 +3787,7 @@ async function esportaPDF() {
   const sezioneMalattieHTML = costruisciSezioneMalattie(mese, anno);
   if (!content || content.trim() === '') { mostraAvviso('⚠️ Prima genera il report nel calendario'); return; }
 
-  const logoHTML = '<img src="images/logo-glossy.svg" alt="MEC-ROY" class="logo-tabella-ore" width="140" height="124"><div class="nome-azienda-tabella-ore">MEC-ROY srls</div>';
+  const logoHTML = '<img src="images/logo-glossy.svg" alt="MEC-ROY" class="logo-tabella-ore" width="140" height="124"><div class="nome-azienda-tabella-ore" aria-label="MEC-ROY srls"><span>M</span><span>E</span><span>C</span><span>-</span><span>R</span><span>O</span><span>Y</span><span>&nbsp;</span><span>s</span><span>r</span><span>l</span><span>s</span></div>';
   const meseAnnoLabel = `${t('mese_' + mese).toUpperCase()} ${anno}`;
 
   const btnEsporta = document.querySelector('#panel-calendario button.btn-primary');
@@ -3755,7 +3801,7 @@ async function esportaPDF() {
       .intestazione-report { display:flex; align-items:stretch; justify-content:space-between; gap:20px; padding-bottom:10px; margin-bottom:14px; border-bottom:3px solid #00695C; }
       .intestazione-sinistra { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; flex:0 0 220px; width:220px; min-height:128px; text-align:center; }
       .intestazione-sinistra .logo-tabella-ore { width:160px !important; height:auto !important; max-width:160px !important; max-height:118px !important; object-fit:contain; display:block; }
-      .intestazione-sinistra .nome-azienda-tabella-ore { color:#22b14c; margin-top:-11px; font-size:17px; font-weight:700; letter-spacing:.8px; line-height:1.1; white-space:nowrap; }
+      .intestazione-sinistra .nome-azienda-tabella-ore { color:#186438; margin-top:-11px; margin-left:9px; font-size:17px; font-weight:700; line-height:1.1; width:150px; display:flex; justify-content:space-between; }
       .intestazione-centro { flex:1; text-align:center; align-self:center; }
       .intestazione-centro .mese-grande { font-size:20px; font-weight:700; color:#00695C; letter-spacing:1px; }
       .intestazione-destra { display:flex; flex-direction:column; align-items:flex-end; justify-content:center; flex:0 0 220px; width:220px; min-height:128px; text-align:right; font-size:10px; color:#333; line-height:1.5; }
@@ -7381,7 +7427,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix102';
+const APP_VERSION = '2026-fix103';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
