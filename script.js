@@ -3720,6 +3720,7 @@ async function esportaPDF() {
   // Mantiene colori celle: F ferie, P permessi, M malattia, stella straordinari.
   clone.querySelectorAll('td').forEach(td => {
     if (td.style.border.includes('dashed')) td.style.border = '1px solid #999';
+    if (td.style.backgroundColor === 'rgb(255, 243, 205)') td.style.background = '#E8F5E9';
   });
   const h4Titolo = clone.querySelector('h4');
   if (h4Titolo && /^\s*\w+\s+\d{4}\s*$/.test(h4Titolo.textContent)) h4Titolo.remove();
@@ -7380,7 +7381,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix101';
+const APP_VERSION = '2026-fix102';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
