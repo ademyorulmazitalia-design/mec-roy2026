@@ -2815,8 +2815,9 @@ async function inviaRichiesta() {
       const ora_fine = document.getElementById('recupero-ora-fine').value;
       const commessa_id = parseInt(document.getElementById('recupero-commessa').value) || null;
       const descrizione_lavoro = document.getElementById('recupero-motivo').value.trim();
+      const motivazione = document.getElementById('recupero-motivazione').value;
 
-      if (!data || !ora_inizio || !ora_fine || !descrizione_lavoro) {
+      if (!data || !ora_inizio || !ora_fine || !descrizione_lavoro || !motivazione) {
         msg.innerHTML = '<div class="error">Compila tutti i campi obbligatori</div>'; return;
       }
       if (ora_inizio >= ora_fine) {
@@ -2840,7 +2841,7 @@ async function inviaRichiesta() {
         client_id: null,
         creata_offline_at: new Date().toISOString(),
         utente_id: utenteCorrente.username,
-        tipo, data, ora_inizio, ora_fine, commessa_id, descrizione_lavoro,
+        tipo, data, ora_inizio, ora_fine, commessa_id, descrizione_lavoro, motivazione,
         stato: 'pending',
         data_richiesta: new Date().toISOString()
       };
@@ -2853,6 +2854,7 @@ async function inviaRichiesta() {
         document.getElementById('recupero-ora-inizio').value = '';
         document.getElementById('recupero-ora-fine').value = '';
         document.getElementById('recupero-motivo').value = '';
+        document.getElementById('recupero-motivazione').value = '';
         return;
       }
       try {
@@ -2864,6 +2866,7 @@ async function inviaRichiesta() {
           document.getElementById('recupero-ora-inizio').value = '';
           document.getElementById('recupero-ora-fine').value = '';
           document.getElementById('recupero-motivo').value = '';
+          document.getElementById('recupero-motivazione').value = '';
           return;
         }
         throw err;
@@ -2877,6 +2880,7 @@ async function inviaRichiesta() {
       document.getElementById('recupero-ora-inizio').value = '';
       document.getElementById('recupero-ora-fine').value = '';
       document.getElementById('recupero-motivo').value = '';
+      document.getElementById('recupero-motivazione').value = '';
       aggiornaBadgeRichieste();
       caricaRichiesteDipendente();
       return;
@@ -2955,6 +2959,7 @@ async function inviaTriggerRichiesta(richiesta) {
       data_fine: richiesta.data_fine || null,
       commessa_id: richiesta.commessa_id || null,
       descrizione_lavoro: richiesta.descrizione_lavoro || null,
+      motivazione: richiesta.motivazione || null,
       note: richiesta.note || null,
       creato_il: new Date().toISOString()
     });
@@ -3022,7 +3027,7 @@ function caricaRichiesteDipendente() {
     html += '<tr>';
     html += '<td>' + (emoji[r.tipo] || '📌') + ' ' + esc(String(r.tipo || '').replace('_', ' ')) + '</td>';
     html += '<td>' + periodo + '</td>';
-    html += '<td>' + esc(r.tipo === 'recupero_ore' ? (r.descrizione_lavoro || '-') : (r.note || '-')) + '</td>';
+    html += '<td>' + esc(r.tipo === 'recupero_ore' ? (r.descrizione_lavoro || '-') : (r.note || '-')) + (r.tipo === 'recupero_ore' && r.motivazione ? '<br><small>Motivazione: ' + esc(r.motivazione) + '</small>' : '') + '</td>';
     html += '<td style="font-weight:bold;color:' + colore + ';">' + esc(statoMap[r.stato] || r.stato || '') + (r.motivo_rifiuto ? '<br><small>' + esc(r.motivo_rifiuto) + '</small>' : '') + '</td>';
     html += '<td>' + (r.stato === 'pending' ? '<button class="btn-danger btn-piccolo" onclick="cancellaMiaRichiesta(\'' + esc(r.id) + '\')">' + t('rich_cancella') + '</button>' : '') + '</td>';
     html += '</tr>';
@@ -3050,6 +3055,7 @@ function caricaRichiesteAdmin() {
       dettagli = `
         <small>Data: ${r.data} (${r.ora_inizio} - ${r.ora_fine})</small>
         <br><small>Lavoro svolto: ${r.descrizione_lavoro || 'N/D'}</small>
+        <br><small>Motivazione: ${r.motivazione || 'N/D'}</small>
         ${r.commessa_id ? `<br><small>Commessa: ${dati.commesse.find(c => c.id === r.commessa_id)?.nome || '-'}</small>` : ''}`;
     } else {
       dettagli = `
@@ -7426,7 +7432,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix105';
+const APP_VERSION = '2026-fix106';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo

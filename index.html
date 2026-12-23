@@ -662,6 +662,15 @@ body.dark-mode #main-page .dropdown-menu,html.tema-scuro #main-page .dropdown-me
             <label><i class="fas fa-align-left"></i> <span data-i18n="rich_desc_lav">Descrizione Lavoro *</span></label>
             <textarea id="recupero-motivo" rows="2" data-i18n-placeholder="rich_desc_lav_ph" placeholder="Descrivi il lavoro svolto in quelle ore..."></textarea>
           </div>
+          <div class="form-group">
+            <label><i class="fas fa-comment-dots"></i> <span data-i18n="rich_motivazione">Motivazione *</span></label>
+            <select id="recupero-motivazione">
+              <option value="" data-i18n="com_scegli_ph">-- Seleziona --</option>
+              <option value="Ho dimenticato le ore" data-i18n="rich_mot_dimenticato">Ho dimenticato le ore</option>
+              <option value="Motivi personali" data-i18n="rich_mot_personali">Motivi personali</option>
+              <option value="Batteria scarica" data-i18n="rich_mot_batteria">Batteria scarica</option>
+            </select>
+          </div>
         </div>
 
         <div class="form-group" id="gruppo-certificato" style="display:none;">
