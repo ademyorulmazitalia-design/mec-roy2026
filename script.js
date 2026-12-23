@@ -5613,7 +5613,7 @@ async function eseguiBackup() {
 // Per decisione di Adem, Condividi e Ho stampato (cartella e tutta la
 // commessa) sono visibili e funzionanti per tutti, anche senza login:
 // la collezione e' gia' pubblica in lettura/aggiornamento nelle regole.
-// Restano solo admin: duplica/modifica/cancella numero e cancellazione
+// Restano solo admin: duplica/cancella numero e cancellazione
 // commessa (quest'ultima richiede anche autenticazione nelle regole).
 // La verifica profilo ricordato resta per riconoscere l'admin dal login
 // senza entrare nella main e mostrare solo a lui le azioni protette.
@@ -5964,11 +5964,11 @@ function nmRenderNumeri(numeri) {
   div.innerHTML = numeri.map(n => `
     <div class="nm-numero-item${n.stampato ? ' stampato' : ''}" data-id="${nmEscapaHtml(n.id)}">
       <span class="nm-numero-testo">${nmEscapaHtml(n.testo)}</span>
-      ${isAdmin ? `<div class="nm-numero-azioni">
-        <button class="nm-btn-azione nm-btn-duplica" data-azione="duplica" title="Duplica"><i class="fas fa-copy"></i></button>
+      <div class="nm-numero-azioni">
+        ${isAdmin ? `<button class="nm-btn-azione nm-btn-duplica" data-azione="duplica" title="Duplica"><i class="fas fa-copy"></i></button>` : ''}
         <button class="nm-btn-azione nm-btn-modifica" data-azione="modifica" title="Modifica"><i class="fas fa-edit"></i></button>
-        <button class="nm-btn-azione nm-btn-cancella" data-azione="cancella" title="Cancella"><i class="fas fa-trash"></i></button>
-      </div>` : ''}
+        ${isAdmin ? `<button class="nm-btn-azione nm-btn-cancella" data-azione="cancella" title="Cancella"><i class="fas fa-trash"></i></button>` : ''}
+      </div>
     </div>`).join('');
 }
 
@@ -6081,7 +6081,6 @@ async function nmAggiungiNumero() {
 }
 
 async function nmModificaNumero(idNumero) {
-  if (!nmIsAdmin()) { mostraAvviso('❌ ' + t('nm_solo_admin')); return; }
   if (!nmCommessaCorrente || !nmCartellaCorrente) return;
   try {
     const docRef = nmGetCollection().doc(nmCommessaCorrente);
@@ -7427,7 +7426,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix103';
+const APP_VERSION = '2026-fix104';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
