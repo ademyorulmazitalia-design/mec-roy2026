@@ -2815,10 +2815,19 @@ async function inviaRichiesta() {
       const ora_fine = document.getElementById('recupero-ora-fine').value;
       const commessa_id = parseInt(document.getElementById('recupero-commessa').value) || null;
       const descrizione_lavoro = document.getElementById('recupero-motivo').value.trim();
-      const motivazione = document.getElementById('recupero-motivazione').value;
+      const motivazione = document.getElementById('recupero-motivazione').value.trim();
 
       if (!data || !ora_inizio || !ora_fine || !descrizione_lavoro || !motivazione) {
         msg.innerHTML = '<div class="error">Compila tutti i campi obbligatori</div>'; return;
+      }
+      // fix107 (ordine Adem 23/12/2026): la motivazione e' un testo libero
+      // scritto dal dipendente; punti, caratteri a caso o testi troppo
+      // corti NON sono accettati (niente bypass del campo obbligatorio).
+      const lettereMotivazione = motivazione.replace(/[^a-zA-ZàèéìòùÀÈÉÌÒÙáéíóúÁÉÍÓÚ]/g, '');
+      const compattaMotivazione = motivazione.replace(/\s+/g, '');
+      const soloCarattereRipetuto = compattaMotivazione.length > 0 && /^(.)\1*$/.test(compattaMotivazione);
+      if (motivazione.length < 10 || lettereMotivazione.length < 8 || soloCarattereRipetuto) {
+        msg.innerHTML = '<div class="error">Scrivi la motivazione per intero: deve spiegare cosa è successo (punti o caratteri a caso non sono accettati)</div>'; return;
       }
       if (ora_inizio >= ora_fine) {
         msg.innerHTML = '<div class="error">L\'ora fine deve essere dopo l\'ora inizio</div>'; return;
@@ -7432,7 +7441,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix106';
+const APP_VERSION = '2026-fix107';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
