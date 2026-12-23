@@ -7426,7 +7426,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix104';
+const APP_VERSION = '2026-fix105';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
@@ -10838,16 +10838,6 @@ async function ruotaSchermo3D(){
   _viewer3dLayout();
 }
 
-function confermaInApp(msg){
-  return new Promise(function(res){
-    var d=document.createElement('div');
-    d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center';
-    d.innerHTML='<div style="background:#fff;color:#123;padding:20px;border-radius:14px;max-width:85%"><p>'+msg+'</p><button id="conf-no" class="btn-primary">No</button> <button id="conf-si" class="btn-danger">Sì, cancella</button></div>';
-    document.body.appendChild(d);
-    d.querySelector('#conf-no').onclick=function(){d.remove();res(false);};
-    d.querySelector('#conf-si').onclick=function(){d.remove();res(true);};
-  });
-}
 // Ripristina a scelta (2026-fix76): rimette visibile UN solo modello.
 async function ripristinaModello3D(id){
   if(!utenteCorrente||utenteCorrente.ruolo!=='admin')return;
