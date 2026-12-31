@@ -3737,6 +3737,12 @@ async function esportaPDF() {
     if (td.style.border.includes('dashed')) td.style.border = '1px solid #999';
     if (td.style.backgroundColor === 'rgb(255, 243, 205)') td.style.background = '#E8F5E9';
   });
+  // fix108 (ordine Adem 31/12/2026): nel PDF le giornate di assenza si
+  // segnano con "/" invece che con la lettera A (solo export: a schermo
+  // il calendario resta com'e').
+  clone.querySelectorAll('td').forEach(td => {
+    if (td.textContent.trim() === 'A') td.textContent = '/';
+  });
   // Riga vuota per appunti a mano sotto ogni dipendente (solo nell'export):
   // stesse colonne della riga sopra, tutte le celle vuote, altezza comoda per scriverci.
   if (tabella) {
@@ -3795,7 +3801,7 @@ async function esportaPDF() {
     <span><i style="background:#FFF3E0;border-color:#FF9800"></i><strong>P</strong> ${t('cal_legend_permesso')}</span>
     <span><i style="background:#FFEBEE;border-color:#f44336"></i><strong>M</strong> ${t('cal_legend_malattia')}</span>
     <span><i style="background:#ffebee;border-color:#d32f2f"></i><strong>⭐</strong> ${t('cal_legend_straordinario')}</span>
-    <span><i style="background:#f5f5f5;border-color:#999"></i><strong>A</strong> ${t('cal_legend_assente')}</span>`;
+    <span><i style="background:#f5f5f5;border-color:#999"></i><strong>/</strong> ${t('cal_legend_assente')}</span>`;
   clone.insertBefore(legenda, clone.firstChild);
 
   const content = clone.innerHTML;
@@ -7441,7 +7447,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix107';
+const APP_VERSION = '2026-fix108';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
