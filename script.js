@@ -3743,6 +3743,9 @@ async function esportaPDF() {
   clone.querySelectorAll('td').forEach(td => {
     if (td.textContent.trim() === 'A') td.textContent = '/';
   });
+  // fix109: nel PDF il contenitore a scorrimento del calendario a schermo
+  // non deve tagliare nulla in orizzontale.
+  clone.querySelectorAll('.cal-tabella-scroll').forEach(d => { d.style.overflow = 'visible'; });
   // Riga vuota per appunti a mano sotto ogni dipendente (solo nell'export):
   // stesse colonne della riga sopra, tutte le celle vuote, altezza comoda per scriverci.
   if (tabella) {
@@ -3768,7 +3771,12 @@ async function esportaPDF() {
     const numGiorni = tabella.querySelectorAll('thead tr:first-child th').length - 1;
     if (numGiorni > 0) {
       const larghezzaNome = 150;
-      const larghezzaGiorno = ((1600 - larghezzaNome) / numGiorni).toFixed(2);
+      // fix109 (segnalazione Adem 31/12/2026): la base e' 1560 e non 1600:
+      // il contenitore export e' largo 1600px ma con 20px di padding per
+      // lato (box-sizing: border-box), quindi l'area utile e' 1560px.
+      // Con 1600 la tabella sforava di 40px e l'ultima colonna (il giorno
+      // 31 nei mesi lunghi) restava fuori dal PDF.
+      const larghezzaGiorno = ((1560 - larghezzaNome) / numGiorni).toFixed(2);
       const colgroup = document.createElement('colgroup');
       let colHTML = `<col style="width:${larghezzaNome}px">`;
       for (let i = 0; i < numGiorni; i++) colHTML += `<col style="width:${larghezzaGiorno}px">`;
@@ -7447,7 +7455,7 @@ function saltaAlProssimo(input) {
 // ============================================
 // NOTIFICHE PUSH FCM
 // ============================================
-const APP_VERSION = '2026-fix108';
+const APP_VERSION = '2026-fix109';
 const VAPID_KEY = 'BGDim7zjRi-WXyIDYoKnZjAX92fChXCHo1uUZKOef9l2cHSu6FJrInHrB4IEFAJewF8TrJCDzTsNR1BANwLUml0';
 
 // Firebase Messaging + il suo service worker vengono caricati solo
